@@ -17,6 +17,7 @@
 #include <iostream>
 #include <jsoncpp/json/json.h>
 #include <fstream>
+#include <filesystem>
 
 #include "/opt/mythtv-controller/fmodstudioapi20311linux/api/core/inc/fmod_common.h"
 
@@ -427,6 +428,7 @@ int radiostation_class::load_radio_stations_from_json_file() {
   int antal_in_db=0;
   int return_code;
   bool fundet=false;
+  int exitCode;
   char downloadfilename[8192];
   std::string downloadfilenamelong;
   std::string downloadfilenamelong_out;
@@ -537,30 +539,47 @@ int radiostation_class::load_radio_stations_from_json_file() {
             char filenamepath[1024];
             std::string popenstring="/usr/bin/convert '";
             popenstring = popenstring + downloadfilenamelong2;
+            /*
+            popenstring = popenstring + downloadfilenamelong2;
+            popenstring = popenstring +"' '";
+            popenstring = popenstring +"PNG32:";
+            popenstring = popenstring + downloadfilenamelong2;
+            popenstring = popenstring +"'";
+            */
             popenstring = popenstring + "' -resize 320x320^ -gravity center -extent 320x320 -crop 320x320+0+0 +repage ";
-            popenstring = popenstring + " -set colorspace RGB -type TrueColorAlpha -alpha set -bordercolor none -fill none -draw 'matte 0,0 floodfill' +repage '";
+            popenstring = popenstring + " -set colorspace RGB -type TrueColorAlpha -alpha set -bordercolor none -fill none +repage '";
             // popenstring = popenstring + " -set colorspace RGB -alpha set -bordercolor none -border 1 -fuzz 20% -fill none -draw 'matte 0,0 floodfill' -shave 1x1  -channel A -blur 0x1  -trim +repage -type TrueColorAlpha '";
             popenstring = popenstring + downloadfilenamelong_out;
             popenstring = popenstring + "' 2> /dev/null";
-            f = popen(popenstring.c_str(), "r");
-            if (f) {
-              fgets(filenamepath, 1024, f);
-              return_code=pclose(f);
-            }
-            if (return_code==0) {
-              downloadfilenamelong3 = downloadfilename;
-              popenstring="/usr/bin/convert ";
-              popenstring=popenstring + downloadfilenamelong_out;
-              popenstring=popenstring + R"delim( \( +clone -alpha transparent -fill white -draw "roundrectangle 0,0 320,320 10,10" \) -alpha set -compose DstIn -composite /opt/mythtv-controller/images/radiostations/)delim";
-              size_t pos=(downloadfilenamelong3.find_last_of('.'));
-              std::string onlyname=downloadfilenamelong3.substr(0, pos);
-              if (onlyname.length()>0) {
-                popenstring=popenstring + onlyname;
-                popenstring=popenstring + "_r.png";
-                f = popen(popenstring.c_str(), "r");
-                if (f) {
-                  fgets(filenamepath, 1024, f);
-                  return_code=pclose(f);
+
+            std::error_code ec;
+            if (std::filesystem::file_size(downloadfilenamelong2,ec)>0) {
+              f = popen(popenstring.c_str(), "r");
+              if (f) {
+                fgets(filenamepath, 1024, f);
+                return_code=pclose(f);
+              }
+
+              if (return_code>0) {
+                exitCode = WEXITSTATUS(return_code);
+                printf("ImageMagic - Convert exit code %d \n",return_code);
+              }
+
+              if (return_code==0) {
+                downloadfilenamelong3 = downloadfilename;
+                popenstring="/usr/bin/convert ";
+                popenstring=popenstring + downloadfilenamelong_out;
+                popenstring=popenstring + R"delim( \( +clone -alpha transparent -fill white -draw "roundrectangle 0,0 320,320 10,10" \) -alpha set -compose DstIn -composite /opt/mythtv-controller/images/radiostations/)delim";
+                size_t pos=(downloadfilenamelong3.find_last_of('.'));
+                std::string onlyname=downloadfilenamelong3.substr(0, pos);
+                if (onlyname.length()>0) {
+                  popenstring=popenstring + onlyname;
+                  popenstring=popenstring + "_r.png";
+                  f = popen(popenstring.c_str(), "r");
+                  if (f) {
+                    fgets(filenamepath, 1024, f);
+                    return_code=pclose(f);
+                  }
                 }
               }
             }

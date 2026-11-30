@@ -455,10 +455,6 @@ int do_play_tidal=0;
 
 int orgwinsizex,orgwinsizey;
 
-GLuint setupkeysbar1;                       // bruges af setup
-GLuint setupkeysbar2;                       // bruges af setup
-
-
 // aktiv stream play
 int stream_playnr=0;                                      //
 char stream_playing_name[80];                             //
@@ -796,11 +792,11 @@ bool show_volume_info = false;                        	  // show vol info
 int show_volume_info_timeout=0;                   		    // time out to close vol info again
 int vis_volume_timeout=120;
 
-class config_icons config_menu; // config icons used in menu
+class config_icons config_menu;                           // config icons used in menu
 
 // Multi line editor **************************************************************************
 
-
+// call sample
 /*
 void mouse(int button, int state, int mouseX, int mouseY)
 {
@@ -1391,15 +1387,16 @@ private:
 
 // ***********************************************************************************************
 
+
 struct dirmusic_list_type {
-    char name[200];
+    // char name[200];
     std::string name1;
     unsigned int songlength;
     int aktiv;
 };
 
 struct dirmusic_dirs_type {
-    char dirname[20];
+    // char dirname[20];
     std::string dirname1;
     int dirid;
     GLuint _textureId;
@@ -2306,6 +2303,10 @@ void display() {
 
   // tv guide view
   if ((visur==false) && (vis_tv_oversigt)) {
+    
+    // thread t4(&tv_oversigt::load_programs_images_thread,this);
+    // std::thread t4(&tv_oversigt::load_programs_images_thread, &aktiv_tv_oversigt);
+
     aktiv_tv_oversigt.show_tv_oversigt( tvvalgtrecordnr , tvsubvalgtrecordnr , do_update_xmltv_show);
     if (do_show_tv_kanal_info) {
       // do_zoom_tvprg_aktiv_nr=tvknapnr;
@@ -2314,7 +2315,7 @@ void display() {
       }
     }
   }
-
+  
   // show all types views
   if (visur==false) {
     if (vis_stream_oversigt) {

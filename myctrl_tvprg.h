@@ -3,6 +3,8 @@
 
 #include <time.h>
 #include <string.h>
+#include <thread>
+#include <atomic>
 #include "myth_setup.h"
 
 // antal programer pr kanal
@@ -23,7 +25,8 @@ class DRProgram {
     std::string description;
     std::string start;
     std::string end;
-    std::string preview_image;
+    std::string preview_image;                                      // url
+    std::string image_path;                                         // file name + path.
     std::string id;
     std::string keywords;
     int program_length_minuter;		                             		// længde i minuter
@@ -94,6 +97,18 @@ class tv_oversigt {
     // end new scroll vars
     int createdb_if_not_exist();
     tv_oversigt_pr_kanal new_kanal;                                 // used to add new entrys
+
+
+    std::size_t imageRow = 0;
+    std::size_t imageProgram = 0;
+    std::string imageUrl;
+    std::string imagepath;
+    // bool imageDownloadDone=false;
+    std::atomic<bool> imageDownloadDone{false};
+    std::thread imageThread;
+    void load_programs_images_thread(std::string url,std::string filename_created);
+    void finish_program_image();
+
   public:
     int tvguide_icon_over=0;                                        // used for mouse over
     bool vis_tv_guide=false;                                        // used as flag to show tv guide in movie playing overlay
@@ -108,7 +123,7 @@ class tv_oversigt {
     std::vector<tv_oversigt_pr_kanal> tvkanaler;
     int tvprgrecorded(char *fstarttime,char *ftitle,char *fchannelid);					                  // return type (1/2/3) found of tv program to record
     int tvprgrecordedbefore(char *ftitle,unsigned int fchannelid);                                        //
-    bool vistvguidecolors;                                                                                // vis tv guide kl
+    bool vistvguidecolors;                                                                                // vis tv guide colors
     int vistvguidekl;                                                                                     // vis tv guide kl
     tv_oversigt();                                                                                        // constructor
     ~tv_oversigt();                                                                                       // destructor

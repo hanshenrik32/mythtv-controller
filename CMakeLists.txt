@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(mythtv-controller
-    VERSION 0.50
+    VERSION 0.55.1
     LANGUAGES C CXX
 )
 
@@ -242,9 +242,6 @@ install(DIRECTORY images
 # Install tema
 foreach(n RANGE 1 10)
     install(DIRECTORY "tema${n}"
-        DESTINATION "${APP_DATA_DIR}"
-    )
-    install(FILES "tema${n}.json"
         DESTINATION "${APP_DATA_DIR}"
     )
 endforeach()

@@ -38,7 +38,7 @@
 
 extern Renderer renderer;
 extern FT_Face face;
-extern wifinetdef wifinets;                            // wifi net class
+
 
 using namespace std;
 namespace fs = std::filesystem;
@@ -140,8 +140,6 @@ extern GLuint _texturekeysrss;
 extern GLuint _texturespotify;
 extern GLuint _texturetidal;
 extern GLuint _texturelock;			                  // en hænge lås
-extern GLuint setupkeysbar1;
-extern GLuint setupkeysbar2;
 extern GLuint setupsoundback;
 extern GLuint setupsqlback;
 extern GLuint setuptorrent_background;
@@ -166,7 +164,7 @@ extern int do_show_setup_select_linie;
 extern int tema;
 extern int screen_size;
 extern int configmythtvver;
-extern wifinetdef wifinets;
+extern wifinetdef wifinets;                                                     // wifi net class
 extern unsigned int setupwlanselectofset;                                       // valgte wlan nr i oversigt
 extern int orgwinsizey;                                                         // screen size
 extern int orgwinsizex;                                                         //
@@ -1082,6 +1080,7 @@ void show_setup_network() {
   int winsizy=200;
   int xpos=0;
   int ypos=0;
+  std::string txt;
   // background
   renderer.AddTextureRect(0,setupnetworkback, 300, 300, 800, 650,1,1,1,1);
   // close button
@@ -1105,68 +1104,26 @@ void show_setup_network() {
       i++;
     }
   }
+  // if (wifinets.antal()==0) wifinets.active_wifinetwork_name=wifinets.getActiveWifiSSID();
   if (wifinets.antal()>0) {
-    renderer.AddText(&myfont,340, 500+(6*18),"WLAN",1,1,1,1);
-    renderer.AddText(&myfont,340+120, 500+(6*18),confighostwlanname,1,1,1,1);
+    renderer.AddText(&myfont,340, 500+(7*18),"WLAN",1,1,1,1);
+    renderer.AddText(&myfont,340+120, 500+(7*18),wifinets.active_wifinetwork_name.c_str(),1,1,1,1);
+
+    int signal_styrke=wifinets.networks.at(0).signal;
+    txt=fmt::format("{} db.",signal_styrke);
+    renderer.AddText(&myfont,340, 500+(8*18),"Signal",1,1,1,1);
+    renderer.AddText(&myfont,340+120, 500+(8*18),txt,1,1,1,1);
+
+    renderer.AddText(&myfont,340, 500+(9*18),"Password",1,1,1,1);
+    txt=wifinets.networks.at(0).ssid_password;
+    renderer.AddText(&myfont,340+120, 500+(9*18),txt,1,1,1,1);
   } else {
     // no wifi network avable
     renderer.AddText(&myfont,340, 500+(7*18),"WLAN",1,1,1,1);
     renderer.AddText(&myfont,340+120, 500+(7*18),"No Wifi connection",1,1,1,1);
   }
-  renderer.AddText(&myfont,340, 500+(8*18),"Signal",1,1,1,1);
-  renderer.AddText(&myfont,340+120, 500+(8*18),confighostwlanname,1,1,1,1);
-
-  renderer.AddText(&myfont,340, 500+(9*18),"Password",1,1,1,1);
-  renderer.AddText(&myfont,340+120, 500+(9*18),confighostwlanname,1,1,1,1);
 
   /*
-  // text input background
-  glPushMatrix();
-  winsizx=200;
-  winsizy=40;
-  xpos=450;
-  ypos=500;
-  glEnable(GL_TEXTURE_2D);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glTranslatef(0.0f, 0.0f, 0.0f);
-  glDisable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE);
-  glBindTexture(GL_TEXTURE_2D,setupkeysbar1);                 // setupkeysbar1
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  glPopMatrix();
-  // text input background
-  glPushMatrix();
-  winsizx=200;
-  winsizy=40;
-  xpos=450;
-  ypos=450;
-  glEnable(GL_TEXTURE_2D);
-  glColor3f(1.0f,1.0f, 1.0f);
-  glTranslatef(0.0f, 0.0f, 0.0f);
-  glDisable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE);
-  glBindTexture(GL_TEXTURE_2D,setupkeysbar1);                 // setupkeysbar1
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  glPopMatrix();
-  glPushMatrix();
-  winsizx=200;
-  winsizy=40;
-  xpos=450;
-  ypos=400;
   // text input background
 //    glLoadIdentity();
   glEnable(GL_TEXTURE_2D);
@@ -1616,7 +1573,6 @@ void show_setup_keys() {
   renderer.AddText(&myfont,520, 450,"Command to execute.                                                   ScrNr",1,1,1,1);
   for(int i=0;i<12;i++) {
     tmptxt=fmt::format("{:>7}  - {:<70} ",fkeysname[i], configkeyslayout[i].cmdname);
-    // renderer.AddTextureRect(0,setupkeysbar1, 474+60, 468+((i)*22), 23*18, 20 ,1,1,1,1);
     renderer.AddText(&myfont,478, 465+((i+1)*22),tmptxt,1,1,1,1);
     tmptxt=fmt::format("{:<4}",configkeyslayout[i].scrnr);
     renderer.AddText(&myfont,508+(26*18), 465+((i+1)*22),tmptxt,1,1,1,1);
