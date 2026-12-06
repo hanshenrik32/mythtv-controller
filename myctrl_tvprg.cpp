@@ -24,6 +24,8 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+
+#include <filesystem>
 #include <string>
 #include <iomanip>
 #include <thread>
@@ -667,7 +669,7 @@ bool check_tv_guide_date(MYSQL *conn,time_t tidspunkt) {
 // make image file name for program
 
 std::string makePreviewFilename() {
-    char filename[] = "images/tv_icons/tv_prg_preview_XXXXXX.png";
+    char filename[] = "images/tv_icons/program_icons/tv_prg_preview_XXXXXX.png";
     int fd = mkstemps(filename, 4);  // ".png" er 4 tegn
     if (fd == -1) throw std::system_error(errno, std::generic_category(), "mkstemps");
     close(fd);
@@ -787,7 +789,7 @@ int tv_oversigt::get_dr_proguide(int ofset_from_today) {
             new_program.program_length_minuter = (int)((new_program.endtime_unix - new_program.starttime_unix) / 60);
             new_program.id              = item["id"].asString();
             new_program.aktive          = false;
-            new_program.image_path      = makePreviewFilename();
+            new_program.image_path      = makePreviewFilename();                // create file name for image
             bool har_keyword=false;
             for (const auto& keyword : program["item"]["keywords"]) {
               if (har_keyword==false) {
@@ -841,6 +843,9 @@ int tv_oversigt::get_dr_proguide(int ofset_from_today) {
       mysql_close(mconn);
       curl_slist_free_all(headers);
       curl_easy_cleanup(curl);
+    } else {
+      std::cout << "Data for this date already exists in the database. Skipping fetch." << std::endl;
+
     }
     return 0;
 }
@@ -1010,7 +1015,10 @@ void tv_oversigt::cleartvguide() {
 tv_oversigt_pr_kanal::tv_oversigt_pr_kanal() {
     programantal=0;
     chanid=0;
+    channel_icon=0;
+    kanal_name="";
 }
+
 
 
 // ****************************************************************************************
@@ -1021,11 +1029,12 @@ tv_oversigt_pr_kanal::tv_oversigt_pr_kanal() {
 
 tv_oversigt_pr_kanal::~tv_oversigt_pr_kanal() {
   for(int i=0;i<programs.size();i++) {
-    if (programs[i].preview_image_texture) glDeleteTextures(1,&programs[i].preview_image_texture);
+    if (programs[i].preview_image_texture) {
+      glDeleteTextures(1,&programs[i].preview_image_texture);
+      std::remove(programs[i].image_path.c_str());
+    }
   }
 }
-
-
 
 
 // ****************************************************************************************
@@ -1494,7 +1503,11 @@ int tv_oversigt::findguidetvtidspunkt(int kanalnr,time_t tidspunkt) {
 // ****************************************************************************************
 
 void tv_oversigt::show_tv_oversigt(int selectchanel,int selectprg,bool do_update_xmltv_show) {
-  float tfade;
+
+  const int elapsedMs = glutGet(GLUT_ELAPSED_TIME) - introStartMs;
+  const float introAlpha = std::clamp(elapsedMs / 400.0f, 0.0f, 1.0f);
+  const float tfade = (vis_tv_guide ? 1.0f : fade) * introAlpha;
+
   const float channelX     = 10.0f;
   const float channelWidth = 200.0f;
   const float programX     = 240.0f;
@@ -1535,7 +1548,7 @@ void tv_oversigt::show_tv_oversigt(int selectchanel,int selectprg,bool do_update
   // ---------------------------------------------------------
   // Overskrift
   // ---------------------------------------------------------
-  renderer.AddTextureRect(27, _tvoverskrift,1, 1, 1920, 170,1, 1, 1, 1);
+  renderer.AddTextureRect(27, _tvoverskrift,1, 1, 1920, 170,1, 1, 1, introAlpha);
   // get time now
   std::time_t nutid_un=std::time(nullptr); 
   const std::tm* nutid_local = std::localtime(&nutid_un); // used in overview
@@ -1558,7 +1571,7 @@ void tv_oversigt::show_tv_oversigt(int selectchanel,int selectprg,bool do_update
     const std::tm tick = *tickLocal;
     const std::string clockText = fmt::format("{:02d}:{:02d}",tick.tm_hour,tick.tm_min);
     const float x = programX + n * 30.0f * 60.0f * pixelsPerSecond;
-    renderer.AddText(&myfont2,x, 240, clockText,1, 1, 1, 1);
+    renderer.AddText(&myfont2,x, 240, clockText,1, 1, 1, tfade);
   }
   // ---------------------------------------------------------
   // Kinetic scroll: kun én opdatering pr. frame.
@@ -1588,12 +1601,8 @@ void tv_oversigt::show_tv_oversigt(int selectchanel,int selectprg,bool do_update
   nutid_un=std::time(nullptr); 
   nutid_local = std::localtime(&nutid_un); // used in overview  
   int xxtime=nutid_local->tm_min;
-  renderer.AddText(&myfont,260+(xxtime*12), 274, "| ",1, 1, 1, 1);
-
-
-  finish_program_image();
-
-
+  renderer.AddText(&myfont,260+(xxtime*12), 274-subOffset, "| ",1, 1, 1, 1);
+  finish_program_image();                                               // update loader
   // ---------------------------------------------------------
   // Kanaler
   // ---------------------------------------------------------
@@ -1605,17 +1614,17 @@ void tv_oversigt::show_tv_oversigt(int selectchanel,int selectprg,bool do_update
     const float y = guideTop + visibleRow * rowH - subOffset;
     const bool selectedChannel = (index == selectchanel);
     // -----------------------------------------------------
-    // Kanalikon
+    // Kanal icon
     // -----------------------------------------------------
     if (channel.channel_icon == 0 && !channel.channel_icon_name.empty()) {
       const GLuint texture = loadTexture((char*)channel.channel_icon_name.c_str());
       if (texture != 0) channel.channel_icon = texture;
     }
     renderer.AddTextureRect(0, _textureutvbgmask,channelX, y,channelWidth, itemH,1, 1, 1,selectedChannel ? 0.8f : fade);
-    renderer.AddText(&myfont,40, y + 20,channel.kanal_name,1, 1, 1, fade);
+    renderer.AddText(&myfont,40, y + 20,channel.kanal_name,1, 1, 1, fade * introAlpha);
     if (channel.channel_icon != 0) {
       const float iconSize = std::min(56.0f, itemH);
-      renderer.AddTextureRect(0, channel.channel_icon,150, y + (itemH - iconSize) * 0.5f,iconSize, iconSize,1, 1, 1, 0.8f);
+      renderer.AddTextureRect(0, channel.channel_icon,150, y + (itemH - iconSize) * 0.5f,iconSize, iconSize,1, 1, 1, (selectedChannel ? 0.8f : fade) * introAlpha);
     }
     // back time icon
     renderer.AddRoundedTextureRect(28, tvguide_last_hour_icon,215, y,20, itemH,6, 1.0f, 1.0f, 1.0f, 0.8f);
@@ -1689,8 +1698,8 @@ void tv_oversigt::show_tv_oversigt(int selectchanel,int selectprg,bool do_update
         g = 0.2f; 
         b = 0.8f;
       }
-      if (vis_tv_guide) tfade=1.0f;
-      else tfade=fade;
+      // if (vis_tv_guide) tfade=1.0f;
+      // else tfade=fade;                                                              // fade = 0.6f in default
       const bool selected = selectedChannel && visibleProgram == selectprg;
       const unsigned int programId = channelIdBase + static_cast<unsigned int>(p - firstProgram);
       program.aktive = selected;
@@ -1698,11 +1707,16 @@ void tv_oversigt::show_tv_oversigt(int selectchanel,int selectprg,bool do_update
       if (x+width>1896) {
         width=1896-x;
       }
+      /*
       if (tvguide_icon_over==programId) {
         renderer.AddRoundedTextureRect(programId,0,x,y,width,itemH,10, r, g, b,1.0f);
       } else {
         renderer.AddRoundedTextureRect(programId,0,x,y,width,itemH,10, r, g, b,fade);
       }
+      */
+      const float programAlpha = (tvguide_icon_over == programId ? 1.0f : fade) * introAlpha;
+      renderer.AddRoundedTextureRect(programId, 0, x, y, width, itemH, 10,r, g, b, programAlpha);
+
       const std::string timeText = fmt::format("{} - {} ",Get_time_min(program.start),Get_time_min(program.end));
       renderer.AddText(&myfont_mini,x + 8, y + 18,timeText,1, 1, 1, tfade);
       const std::string titleText = fmt::format("{} ",program.title);
@@ -1713,42 +1727,28 @@ void tv_oversigt::show_tv_oversigt(int selectchanel,int selectprg,bool do_update
         renderer.AddThickLine(x,y ,x,y+itemH,2.0f,1.0f,1.0f,1.0f,fade);
         renderer.AddThickLine(x+width,y,x + width,y+itemH,2.0f,1.0f,1.0f,1.0f,fade);
       }
-
-      if (program.preview_image_texture == 0 && !program.preview_image.empty()) {
-        // std::string imageUrl=program.preview_image;
-        // std::thread imageThread=std::thread(&tv_oversigt::load_programs_images_thread, this);
-                            // (&tv_oversigt::load_programs_images_thread, &aktiv_tv_oversigt);
-      }
-
+  
       auto& programs = tvkanaler[visibleRow].programs;
       if (!imageThread.joinable() && p < programs.size()) {
         const auto& program = programs[p];
+        // check ingen texture men der er et image url tilgængelig, så hent det i en tråd.
         if (program.preview_image_texture == 0 && !program.preview_image.empty()) {
           imageRow = visibleRow;
           imageProgram = p;
           imageUrl = program.preview_image;
           imagepath = program.image_path;
-          printf("Download image   ' %s ' \n",imagepath.c_str());
-          imageThread = std::thread(&tv_oversigt::load_programs_images_thread, this, imageUrl,imagepath);
+          
+          // std::error_code ec;
+          //const auto bytes = std::filesystem::file_size(imagepath.c_str(), ec);
+          // if (!(ec) || (bytes == 0)) {
+            imageThread = std::thread(&tv_oversigt::load_programs_images_thread, this, imageUrl,imagepath);
+          // }
         }
       }
 
-      
-      /*    
-      static int pvis_kanal_nr=visibleRow;
-      if (p<tvkanaler[visibleRow].programs.size()) {
-        if (tvkanaler[visibleRow].programs[p].preview_image_texture==0) {
-          printf("loading p nr = %ld \n",p);
-          downloadImage(tvkanaler[visibleRow].programs[p].preview_image.c_str(),"images/tv_icons/1.png");
-          GLuint program_texture;
-          program_texture=loadTexture((char *) "images/tv_icons/1.png");
-          tvkanaler[visibleRow].programs[p].preview_image_texture=program_texture;    
-        }
-      }
-      */
-      
+     
       // if program have texture image show it.
-      if ((program.preview_image_texture) && (width>200)) {
+      if ((program.preview_image_texture) && (width>150)) {
         int textlength_in_pixel=renderer.GetTextWidth(&myfont, titleText);
         if (x+width>textlength_in_pixel) {
           renderer.AddTextureRect(0, program.preview_image_texture,(width+x)-70, y+2 , 64.0f, 54.0f,1, 1, 1, 0.8f);
@@ -1882,8 +1882,8 @@ void tv_oversigt::showandsetprginfo() {
   // show program info image
   GLuint program_texture=0;
   if ((program_texture==0) && (tvkanaler[vis_kanal_nr].programs[vis_program_nr].preview_image_texture==0)) {
-    downloadImage(tvkanaler[vis_kanal_nr].programs[vis_program_nr].preview_image,"images/tv_icons/1.png");
-    program_texture=loadTexture((char *) "images/tv_icons/1.png");
+    downloadImage(tvkanaler[vis_kanal_nr].programs[vis_program_nr].preview_image,"images/tv_icons/program_icons/1.png");
+    program_texture=loadTexture((char *) "images/tv_icons/program_icons/1.png");
     tvkanaler[vis_kanal_nr].programs[vis_program_nr].preview_image_texture=program_texture;
   }
   if (tvkanaler[vis_kanal_nr].programs[vis_program_nr].preview_image_texture) 
@@ -1906,30 +1906,34 @@ void tv_oversigt::showandsetprginfo() {
 // *****************************************************************************************
 
 namespace {
-    constexpr char previewFile[] = "images/tv_icons/1.png";
+    constexpr char previewFile[] = "images/tv_icons/program_icons/1.png";
 }
-
 
 void tv_oversigt::load_programs_images_thread(std::string url,std::string filename_created) {
   bool altok;
   try {
-    // Fjern sidste billede, så et fejlet download ikke genbruger det.
-    altok=downloadImage(url.c_str(), filename_created);                   // previewFile download
+    altok=downloadImage(url.c_str(), filename_created);                   // previewFile download 
     if (altok) {
       // printf("File name created %s \n",filename_created.c_str());
     }
   }
   catch (const std::exception& e) {
-    std::fprintf(stderr, "Download af programbillede fejlede: %s\n", e.what());
+    std::fprintf(stderr, "Download of tv guide program image fault: %s\n", e.what());
   }
   imageDownloadDone.store(true);
 }
 
 
+// ****************************************************************************************
+//
+// finish program image download and load texture
+//
+// ****************************************************************************************
+
 void tv_oversigt::finish_program_image() {
    if (!imageDownloadDone.load())
     return;
-  imageThread.join();  // Download er allerede færdigt.
+  imageThread.join();                         // Download er allerede færdigt.
    imageDownloadDone.store(false);
   if (imageRow >= tvkanaler.size())
     return;
@@ -1939,14 +1943,6 @@ void tv_oversigt::finish_program_image() {
   auto& program = programs[imageProgram];
   if (program.preview_image != imageUrl || program.preview_image_texture != 0)
     return;
-
-  /*
-  std::error_code ec;
-  if (!std::filesystem::is_regular_file(previewFile, ec))
-      return;
-  */
-
-  // char filename[] = "images/tv_icons/1.png";  // Din loadTexture tager char*
   program.preview_image_texture = loadTexture((char *) program.image_path.c_str());
 }
 

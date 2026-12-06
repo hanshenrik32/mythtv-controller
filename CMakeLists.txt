@@ -55,7 +55,7 @@ endforeach()
 
 # FMOD SDK. Kan ændres med -DFMOD_ROOT=/sti/til/sdk
 set(FMOD_ROOT
-    "/opt/mythtv-controller/fmodstudioapi20311linux"
+    "/opt/mythtv-controller/fmodstudioapi20400linux"
     CACHE PATH "FMOD SDK directory"
 )
 
@@ -271,7 +271,7 @@ install(CODE "
 
 # Install fmod
 
-set(FMOD_SDK_NAME "fmodstudioapi20311linux")
+set(FMOD_SDK_NAME "fmodstudioapi20400linux")
 
 set(FMOD_SOURCE_DIR
     "${CMAKE_CURRENT_SOURCE_DIR}/${FMOD_SDK_NAME}"

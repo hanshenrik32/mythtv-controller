@@ -108,8 +108,8 @@ class tv_oversigt {
     std::thread imageThread;
     void load_programs_images_thread(std::string url,std::string filename_created);
     void finish_program_image();
-
   public:
+    int introStartMs = 0;
     int tvguide_icon_over=0;                                        // used for mouse over
     bool vis_tv_guide=false;                                        // used as flag to show tv guide in movie playing overlay
     float fade=0.6f;
@@ -148,8 +148,8 @@ class tv_oversigt {
     void showandsetprginfo();                                  	                                          // show the prg info in
     void onScroll(float delta) { scrollVel += delta * accel; }
     int findguidetvtidspunkt(int kanalnr,time_t tidspunkt);
-    int get_dr_proguide(int ofset_from_today);
-    int update_guide();
+    int get_dr_proguide(int ofset_from_today);                                                            // get dr.dk program guide for today and tomorrow
+    int update_guide();                                                                                   // used to update channel view order.
     int opdatere_tv_oversigt(char *mysqlhost,char *mysqluser,char *mysqlpass);
 };
 

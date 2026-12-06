@@ -19,7 +19,7 @@
 #include <fstream>
 #include <filesystem>
 
-#include "/opt/mythtv-controller/fmodstudioapi20311linux/api/core/inc/fmod_common.h"
+#include "/opt/mythtv-controller/fmodstudioapi20400linux/api/core/inc/fmod_common.h"
 
 #include "renderer.h"
 #include "myctrl_readwebfile.h"
@@ -626,7 +626,7 @@ int radiostation_class::opdatere_radio_oversigt() {
   int land;
   bool online;
   //gotoxy(10,13);
-  //printf("Opdatere radio oversigt fra database. type %d \n",radiosortorder);  
+  // printf("Opdatere radio oversigt fra database. type %d \n",radiosortorder);  
   sqlselect_str ="select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 order by popular desc,name";
   try {
     conn=mysql_init(NULL);
@@ -763,7 +763,7 @@ int radiostation_class::opdatere_radio_oversigt(int radiosortorder) {
     int land;
     bool online;
     //gotoxy(10,13);
-    //printf("Opdatere radio oversigt fra database. type %d \n",radiosortorder);
+    printf("Opdatere radio oversigt fra database. type %d \n",radiosortorder);
     bool do_sqlite=false;
     if (radiosortorder==0)			// start order default
       sqlselect_str = "select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 order by popular desc,name";
@@ -773,8 +773,11 @@ int radiostation_class::opdatere_radio_oversigt(int radiosortorder) {
       sqlselect_str = "select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 order by landekode desc,popular desc,name";
     else if (radiosortorder==19)		// mest hørt
       sqlselect_str = "select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 order by lastplayed desc,popular desc,name";
-    else 					// ellers efter art
+    else if (radiosortorder==20)    // efter art
       sqlselect_str = fmt::format("select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 and art={} order by popular desc,name",radiosortorder);
+    else // if (radiosortorder>0) + < 20 // efter art
+      sqlselect_str = fmt::format("select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 and art={} order by popular desc,name",radiosortorder);
+      // sqlselect_str = "select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 order by lastplayed desc,popular desc,name";
     try {
       conn=mysql_init(NULL);
       // Connect to database
@@ -1125,3 +1128,72 @@ bool radiostation_class::show_radio_oversigt(GLuint normal_icon,GLuint normal_ic
   }
   return(1);
 }
+
+
+
+
+
+// *********************************************************************************************
+//
+// Show radio options
+//
+// *********************************************************************************************
+
+std::string radiostation_class::show_radio_options() {
+  int i=0;
+  int xpos=0;
+  int ypos=0;
+  char filenamepath[1025];
+  std::string filename="";
+  std::string sqlselect;
+  MYSQL *conn;
+  MYSQL_RES *res;
+  MYSQL_ROW row;
+  int type_antal=0;
+  if (hent_radio_types==false) {
+    hent_radio_types=true;
+    sqlselect="SELECT typename,radiotypes.art,count(radio_stations.art) FROM `radiotypes`,radio_stations where radiotypes.art=radio_stations.art or radiotypes.art=0 and radio_stations.online=1 group by (radiotypes.art)";
+    conn=mysql_init(NULL);
+    // Connect to database
+    if (conn) {
+      if (mysql_real_connect(conn, configmysqlhost,configmysqluser,configmysqlpass, "mythtvcontroller", 0, NULL, 0)) {
+        mysql_query(conn,"set NAMES 'utf8'");
+        res = mysql_store_result(conn);
+        mysql_query(conn,sqlselect.c_str());
+        res = mysql_store_result(conn);
+        while (((row = mysql_fetch_row(res)) != NULL) && (i<radiooptionsmax)) {
+          strcpy(radiosortopt[i].radiosortopt,row[0]);
+          radiosortopt[i].radiosortoptart=atoi(row[1]);
+          radiosortopt[i].antal=atoi(row[2]);
+          i++;
+        }
+        type_antal=i;
+      }
+    }
+  }
+
+  if (type_antal==0) 
+    return("");
+  hent_radio_types=false;
+  selected_icon_in_view=1;
+  std::string statation_type_list="/usr/bin/zenity --list --print-column=1 --title='Station types' --radiolist --column='Vælg' --column='Type' --column='Antal' --width=600 --height=400 ";
+  i=0;
+  statation_type_list=statation_type_list + fmt::format("'{}' '{}' '{}' " ,28,"bit rate ",0);
+  statation_type_list=statation_type_list + fmt::format("'{}' '{}' '{}' " ,27,"land kode ",0);
+  statation_type_list=statation_type_list + fmt::format("'{}' '{}' '{}' " ,20,"type/art ",0);
+  while(i<type_antal-1) {
+    statation_type_list=statation_type_list + fmt::format("'{}' '{}' '{}' ",radiosortopt[i].radiosortoptart,radiosortopt[i].radiosortopt,radiosortopt[i].antal);
+    i++;
+  }
+  FILE *f = popen(statation_type_list.c_str(), "r");
+  fgets(filenamepath, 1024, f);
+  if (!(f)) {
+    return "";
+  }
+  fclose(f);
+  if (strlen(filenamepath)>0) {
+    filename = filenamepath;
+  }
+  return(filename);
+}
+

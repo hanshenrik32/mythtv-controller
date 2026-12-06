@@ -42,8 +42,8 @@
 
 // sound system include fmod
 
-#include "/opt/mythtv-controller/fmodstudioapi20311linux/api/core/inc/fmod.hpp"
-#include "/opt/mythtv-controller/fmodstudioapi20311linux/api/core/inc/fmod_errors.h"
+#include "/opt/mythtv-controller/fmodstudioapi20400linux/api/core/inc/fmod.hpp"
+#include "/opt/mythtv-controller/fmodstudioapi20400linux/api/core/inc/fmod_errors.h"
 
 // # show all playlist from tidal even if they only have 1 song. Default is to hide playlist with only 1 song. Set to true to show all playlist.
 bool tidal_all_type_of_playes = false;
@@ -786,7 +786,7 @@ void tidal_class::process_value(json_value* value, int depth) {
       if (tidal_process_artist) {
         tidal_process_artist=false;
         if (depth==6) {
-          printf("Artist found: %s\n", value->u.string.ptr);          
+          printf("\nArtist found: %s\n", value->u.string.ptr);          
           tidal_playlist_artist=value->u.string.ptr;
         }
       }
@@ -854,7 +854,9 @@ void tidal_class::process_value(json_value* value, int depth) {
             stack_search.push_back(cnew_tidal_record);
             antalplaylists++;
             antal++;
-            printf("Tidal add album : %s\n",cnew_tidal_record.feed_showtxt.c_str());
+            // printf("Tidal add album : %s\n",cnew_tidal_record.feed_showtxt.c_str());
+            printf(".");
+            std::cout.flush();
           }
         }
         if (depth==9) {
