@@ -4388,6 +4388,12 @@ void display() {
 
 
 
+// ****************************************************************************************
+//
+// fast spectrum target function (used in display fuction to show uv meter)
+//  
+// ****************************************************************************************
+
 inline float fastSpectrumTarget(float spectrum) {
     float x = 1.0f + spectrum * 64.0f;
 
@@ -5253,6 +5259,14 @@ void handleMouse(int button,int state,int mousex,int mousey) {
           film_oversigt.velocityX = film_oversigt.velocityY = 0; // nulstil
           film_oversigt.downTimeMs = glutGet(GLUT_ELAPSED_TIME);
           film_oversigt.moved=false;
+        }
+
+        // in editor mode
+        if (multi_editor) {
+          textEditor.MouseClick(static_cast<float>(mousex),static_cast<float>(mousey));
+          if (button == 3) textEditor.ScrollUp();
+          if (button == 4) textEditor.ScrollDown();
+
         }
 
       }
@@ -6881,7 +6895,11 @@ void handleKeypress(unsigned char key, int x, int y) {
             );
             break;
     }
-    if (key==27) multi_editor=false;
+    if (key==27) {
+      multi_editor=false;
+      // textEditor.MoveHome();
+      textEditor.SetActive(false);
+    }
     if (key!=27) key=0;
   }
   // show tv guide as overlay over movie playing
@@ -10463,7 +10481,8 @@ void handlespeckeypress(int key,int x,int y) {
 
               break;
       case GLUT_KEY_HOME:
-              /*
+            printf("HOMEKEY pressed\n");
+      /*
               if (vis_music_oversigt) {
                 _mangley = 0;     	                      							  // scroll start ofset reset to start
                 music_select_iconnr = 1;                                  // first icon in view left top conner
