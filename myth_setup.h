@@ -3,8 +3,8 @@
 
 #include <vector>
 // sound system
-#include "/opt/mythtv-controller/fmodstudioapi20311linux/api/core/inc/fmod.hpp"
-#include "/opt/mythtv-controller/fmodstudioapi20311linux/api/core/inc/fmod_errors.h"
+#include "/opt/mythtv-controller/fmodstudioapi20400linux/api/core/inc/fmod.hpp"
+#include "/opt/mythtv-controller/fmodstudioapi20400linux/api/core/inc/fmod_errors.h"
 
 
 const int MAXPRGLIST_ANTAL=200;

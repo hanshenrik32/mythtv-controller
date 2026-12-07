@@ -14,7 +14,7 @@ DESTIMG    = /opt/mythtv-controller/images
 DESTLIBDIR = /usr/local/lib
 DESTHDRDIR = /usr/local/include/fmodex
 ETCDIR     = /etc
-FMODFILE   = fmodstudioapi20311linux
+FMODFILE   = fmodstudioapi20400linux
 BINPROG    = /usr/bin/mythtv-controller
 FREETYPELIB= /usr/lib/x86_64-linux-gnu/libfreetype.so
 LBITS := $(shell getconf LONG_BIT)
@@ -38,11 +38,11 @@ endif
 
 
 ifeq ($(LBITS),64)
-	LIBFMOD    = $(shell find /opt/mythtv-controller/fmodstudioapi20311linux/api/core/lib/x86_64/ -name 'libfmod.so')
+	LIBFMOD    = $(shell find /opt/mythtv-controller/fmodstudioapi20400linux/api/core/lib/x86_64/ -name 'libfmod.so')
 	CFLAGS = -pthread -m64
 	FREETYPELIB = /usr/lib/x86_64-linux-gnu/libfreetype.so
 else
-	LIBFMOD    = $(shell find /opt/mythtv-controller/fmodstudioapi20311linux/api/core/lib/x86/ -name 'libfmod.so')
+	LIBFMOD    = $(shell find /opt/mythtv-controller/fmodstudioapi20400linux/api/core/lib/x86/ -name 'libfmod.so')
     CFLAGS = -pthread -m32
 	FREETYPELIB = /usr/lib/i386-linux-gnu/libfreetype.so
 endif
@@ -117,7 +117,8 @@ installsound:
 	#remove old link
 	if test -e /usr/lib/libfmod.so.12; then rm /usr/lib/libfmod.so.12; fi
 	if test -e /usr/lib/libfmod.so.13; then rm /usr/lib/libfmod.so.13; fi
-	ln -s /opt/mythtv-controller/fmodstudioapi20311linux/api/core/lib/x86_64/libfmod.so /usr/lib/libfmod.so.14
+	if test -e /usr/lib/libfmod.so.14; then rm /usr/lib/libfmod.so.14; fi
+	ln -s /opt/mythtv-controller/fmodstudioapi20400linux/api/core/lib/x86_64/libfmod.so /usr/lib/libfmod.so.15
 	@echo "Done installing fmod32/64 bit version 4.44.41"
 	@echo "Sound system installed."
 
@@ -130,6 +131,7 @@ installtidal-dl:
 install:
 	@echo "Installing mythtv-controller ver 0.50.x in /opt/mythtv-controller."
 	@mkdir -p /opt/mythtv-controller/images/radiostations
+	@mkdir -p /opt/mythtv-controller/images/tv_icons/program_icons/
 	@mkdir -p /opt/mythtv-controller/convert/hires
 	@mkdir -p /opt/mythtv-controller/images/mythnetvision
 	@if test -e /etc/mythtv-controller.conf; then echo "mythtv-controller config exist. No update"; else cp $(CONFIG_FILE) ${ETCDIR}; fi

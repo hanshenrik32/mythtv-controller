@@ -8,7 +8,7 @@
 #include <chrono>
 #include "json-parser/json.h"
 
-#include "/opt/mythtv-controller/fmodstudioapi20311linux/api/core/inc/fmod_common.h"
+#include "/opt/mythtv-controller/fmodstudioapi20400linux/api/core/inc/fmod_common.h"
 
 //#include <irrKlang.h>
 
@@ -59,9 +59,9 @@ class radiostation_class {
     int radiooptionsselect;						                                    // bruges til valgt af radio type som skal vises
     void set_texture(int nr,GLuint idtexture);
     int opdatere_radiostation_gfx(int nr,char *gfxpath);		                    // update gfx
+    bool hent_radio_types=false;
     bool startup_loaded;			                                         	    // load radio statios list
     bool check_radio_online_bool();                                                 // check and set radio station online flag (DO NOT WORK)
-    bool hentradioart=false;
     void drawcover(int x, int y, int w, int h, GLuint textureId,int id);
   public:
     int radio_icon_over=0;                      // used for mouse over
@@ -76,7 +76,7 @@ class radiostation_class {
     unsigned long check_radio_online(unsigned int startrecnr);	                    // check and set radio station online flag (DO NOT WORK)
     void nextradiooptselect();		                                    			// select next type in radio type oversigt
     void lastradiooptselect();                                      				//
-    void show_radio_options();			                                     		//
+    std::string show_radio_options();			                                     		//
     int getradiooptionsselect()  { return(radiosortopt[radiooptionsselect].radiosortoptart); }
     int set_radio_populars(int stationid);
     //

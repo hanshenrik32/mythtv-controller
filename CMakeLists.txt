@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(mythtv-controller
-    VERSION 0.50
+    VERSION 0.55.1
     LANGUAGES C CXX
 )
 
@@ -55,7 +55,7 @@ endforeach()
 
 # FMOD SDK. Kan ændres med -DFMOD_ROOT=/sti/til/sdk
 set(FMOD_ROOT
-    "/opt/mythtv-controller/fmodstudioapi20311linux"
+    "/opt/mythtv-controller/fmodstudioapi20400linux"
     CACHE PATH "FMOD SDK directory"
 )
 
@@ -244,9 +244,6 @@ foreach(n RANGE 1 10)
     install(DIRECTORY "tema${n}"
         DESTINATION "${APP_DATA_DIR}"
     )
-    install(FILES "tema${n}.json"
-        DESTINATION "${APP_DATA_DIR}"
-    )
 endforeach()
 
 install(DIRECTORY DESTINATION "${APP_DATA_DIR}/images/radiostations")
@@ -274,7 +271,7 @@ install(CODE "
 
 # Install fmod
 
-set(FMOD_SDK_NAME "fmodstudioapi20311linux")
+set(FMOD_SDK_NAME "fmodstudioapi20400linux")
 
 set(FMOD_SOURCE_DIR
     "${CMAKE_CURRENT_SOURCE_DIR}/${FMOD_SDK_NAME}"
