@@ -2556,7 +2556,7 @@ void display() {
     float strlength;
     do_zoom_film_aktiv_nr=fknapnr-1;
     // draw window
-    renderer.AddTextureRect(0,_texturemovieinfobox, config_menu.config_movieplayer_infox,config_menu.config_movieplayer_infoy, config_menu.config_movieplayer_sizx, config_menu.config_movieplayer_sizy,1,1,1,1);
+    renderer.AddTextureRect(30,_texturemovieinfobox, config_menu.config_movieplayer_infox,config_menu.config_movieplayer_infoy, config_menu.config_movieplayer_sizx, config_menu.config_movieplayer_sizy,1,1,1,1);
     // play button
     if (menu_icon_over==8) renderer.AddTextureRect(PLAYBUTTON,_texturemplay, config_menu.config_mediaplayer_play_button_posx , config_menu.config_mediaplayer_play_button_posy, config_menu.config_mediaplayer_play_button_sizx, config_menu.config_mediaplayer_play_button_sizy,1,1,1,1);
     else renderer.AddTextureRect(PLAYBUTTON,_texturemplay,config_menu.config_mediaplayer_play_button_posx , config_menu.config_mediaplayer_play_button_posy, config_menu.config_mediaplayer_play_button_sizx, config_menu.config_mediaplayer_play_button_sizy,0.85f,0.85f,0.85f,1);
@@ -3186,7 +3186,10 @@ void display() {
   // show loading
   if ((vis_tidal_oversigt) && (do_show_tidal_search_oversigt)) {
     if (tidal_oversigt_loaded_begin) {
+      // show loading text
+      std::string loadinginfo_text=fmt::format("Artist found: {:.30} ",tidal_oversigt.loading_search_string);
       renderer.AddTextureRect(0,_texturetidalloading, config_menu.config_tidalplayer_infox+146,config_menu.config_tidalplayer_play_button_posy-124, 785/2, 486/2,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_tidalplayer_infox+220, config_menu.config_tidalplayer_infoy+(6*18) ,loadinginfo_text,1,1,1,1);
       // std::cout << " Loading tidal stuf" << "\n";
     }
   }
@@ -5965,8 +5968,15 @@ void handleMouse(int button,int state,int mousex,int mousey) {
           //
           if (vis_film_oversigt) {
             if ((film_oversigt.editmode==0) && (film_oversigt.dragging==false) && (film_oversigt.moved==false) && (film_oversigt.gettouchbutton==true)) {
+
+              if (film_oversigt.editmode==0) {
+                if (id==30) {
+                  do_zoom_film_cover=!do_zoom_film_cover;
+                }
+              }
+
               // har vi valgt en film.
-              if (id>99) {
+              if ((id>99) && (film_oversigt.editmode==0)) {
                 printf("Vælg film \n");
                 fknapnr=id-99;
                 film_key_selected=fknapnr;

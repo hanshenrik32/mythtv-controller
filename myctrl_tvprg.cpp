@@ -677,177 +677,185 @@ std::string makePreviewFilename() {
 }
 
 
-
+// ***************************************************************************************************
+//
+// Henter tv guide (in vector) fra dr.dk json api. Gemmer i mysql db. Return 0 on success, 1 on error
+//
+// ***************************************************************************************************
 
 int tv_oversigt::get_dr_proguide(int ofset_from_today) {
-    DRProgram new_program;
-    std::string sql;
-    std::string temptxt;
-    std::string datostring;
-    MYSQL *mconn;
-    MYSQL_RES *mres;
-    MYSQL_ROW mrow;
-    createdb_if_not_exist();
-    std::time_t now = std::time(nullptr);
-    std::tm today = *std::localtime(&now);
-    today=AddDays(today, ofset_from_today + (-1));
-    datostring=fmt::format("{:04d}-{:02d}-{:02d}", today.tm_year + 1900, today.tm_mon + 1, today.tm_mday);
-    std::cout << "Henter tvguide dato " << datostring << std::endl;
-    // clear old
-    tvkanaler.clear();
+  DRProgram new_program;
+  std::string sql;
+  std::string temptxt;
+  std::string datostring;
+  MYSQL *mconn;
+  MYSQL_RES *mres;
+  MYSQL_ROW mrow;
+  createdb_if_not_exist();
+  std::time_t now = std::time(nullptr);
+  std::tm today = *std::localtime(&now);
+  today=AddDays(today, ofset_from_today + (-1));
+  datostring=fmt::format("{:04d}-{:02d}-{:02d}", today.tm_year + 1900, today.tm_mon + 1, today.tm_mday);
+  std::cout << "Henter tvguide dato " << datostring << std::endl;
+  // clear old
+  tvkanaler.clear();
+  if (!(file_exists("images/tv_icons/program_icons"))) {
+    // mkdir if not exists
+    std::filesystem::create_directories("images/tv_icons/program_icons");
+    std::filesystem::create_directories("/opt/mythtv-controller/images/tv_icons/program_icons");
+  }
+  std::string url =fmt::format("https://prod95-cdn.dr-massive.com/api/schedules?"
+      "channels=20875,20876,20892,20966,21546,22221,22463,192099,237449,22410,21302,21468,21514,21593,21980,299482"
+      "&date={}"
+      "&device=web_browser"
+      "&duration=24"
+      "&ff=idp,ldp,rpt"
+      "&geoLocation=dk"
+      "&hour=22"        
+      "&isDeviceAbroad=false"
+      "&lang=da"
+      "&segments=drtv,optedin"
+      "&sub=Anonymous2",datostring);
 
-    std::string url =fmt::format("https://prod95-cdn.dr-massive.com/api/schedules?"
-        "channels=20875,20876,20892,20966,21546,22221,22463,192099,237449,22410,21302,21468,21514,21593,21980,299482"
-        "&date={}"
-        "&device=web_browser"
-        "&duration=24"
-        "&ff=idp,ldp,rpt"
-        "&geoLocation=dk"
-        "&hour=22"        
-        "&isDeviceAbroad=false"
-        "&lang=da"
-        "&segments=drtv,optedin"
-        "&sub=Anonymous2",datostring);
-
-    // Connect to database
-    mconn=mysql_init(NULL);
-    if (mconn) {
-      mysql_real_connect(mconn, configmysqlhost,configmysqluser, configmysqlpass, "mythtvcontroller", 0, NULL, 0);
-    } else {
-      std::cout << "Error connecting to database: " << mysql_error(mconn) << std::endl;
+  // Connect to database
+  mconn=mysql_init(NULL);
+  if (mconn) {
+    mysql_real_connect(mconn, configmysqlhost,configmysqluser, configmysqlpass, "mythtvcontroller", 0, NULL, 0);
+  } else {
+    std::cout << "Error connecting to database: " << mysql_error(mconn) << std::endl;
+    return 1;
+  }
+  // hent kun hvis data ikke findes i db
+  if (check_tv_guide_date(mconn,now+(dags_ofset*60*60))==false) {
+    // open curl
+    CURL *curl = curl_easy_init();
+    if (!curl)
+        return 1;
+    std::string response;
+    curl_easy_setopt(curl,CURLOPT_URL,url.c_str());
+    curl_easy_setopt(curl,CURLOPT_FOLLOWLOCATION,1L);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
+    curl_easy_setopt(curl,CURLOPT_WRITEFUNCTION,WriteCallback);
+    curl_easy_setopt(curl,CURLOPT_WRITEDATA,&response);
+    struct curl_slist *headers=NULL;
+    headers=curl_slist_append(headers,"User-Agent: Mozilla/5.0");
+    headers=curl_slist_append(headers,"Accept: application/json");
+    curl_easy_setopt(curl,CURLOPT_HTTPHEADER,headers);
+    CURLcode res=curl_easy_perform(curl);
+    if(res!=CURLE_OK) {
+      std::cout << curl_easy_strerror(res) << std::endl;
       return 1;
     }
-    // hent kun hvis data ikke findes i db
-    if (check_tv_guide_date(mconn,now+(dags_ofset*60*60))==false) {
-      // open curl
-      CURL *curl = curl_easy_init();
-      if (!curl)
-          return 1;
-      std::string response;
-      curl_easy_setopt(curl,CURLOPT_URL,url.c_str());
-      curl_easy_setopt(curl,CURLOPT_FOLLOWLOCATION,1L);
-      curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);
-      curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
-      curl_easy_setopt(curl,CURLOPT_WRITEFUNCTION,WriteCallback);
-      curl_easy_setopt(curl,CURLOPT_WRITEDATA,&response);
-      struct curl_slist *headers=NULL;
-      headers=curl_slist_append(headers,"User-Agent: Mozilla/5.0");
-      headers=curl_slist_append(headers,"Accept: application/json");
-      curl_easy_setopt(curl,CURLOPT_HTTPHEADER,headers);
-      CURLcode res=curl_easy_perform(curl);
-      if(res!=CURLE_OK) {
-        std::cout << curl_easy_strerror(res) << std::endl;
+    Json::Value root;
+    Json::CharReaderBuilder builder;
+    std::stringstream ss(response);
+    std::string errs;
+    if(!Json::parseFromStream(builder,ss,&root,&errs)) {
+        std::cout << errs << std::endl;
         return 1;
-      }
-      Json::Value root;
-      Json::CharReaderBuilder builder;
-      std::stringstream ss(response);
-      std::string errs;
-      if(!Json::parseFromStream(builder,ss,&root,&errs)) {
-          std::cout << errs << std::endl;
-          return 1;
-      }
-      std::ofstream out("dr_programguide.json");
-      out << root;
-      out.close();
-      std::cout << "Gemt som dr_programguide.json" << std::endl;
-      // root er array med kanaler
-      int ii=0;
-      int channel_nr=1;
-      tvkanaler.reserve(10);
-      for (const auto &channel : root) {
-        tv_oversigt_pr_kanal new_kanal;
-        std::string channelId = channel["channelId"].asString();
-        std::cout << "KANAL ID: " << channelId << std::endl;
-        new_kanal.chanid = std::stoi(channelId);
-        // create new tv kanal
-        tvkanaler.push_back(new_kanal);
-        bool gemkanal=false;
-        std::string husk_ny_kanal="";
-        std::string nykanal="";
-        try {
-          for (const auto &program : channel["schedules"]) {
-            const auto &item = program["item"];
-            new_program.broadcastChannel= item["broadcastChannel"].asString();
-            new_program.title           = item["title"].asString();
-            new_program.preview_image   = item["images"]["tile"].asString();
-            // change image size in url
-            // preview image
-            std::string findstring = "Width=1920&Height=1080";
-            std::string replacestring = "Width=230&Height=130";
-            size_t pos = new_program.preview_image.find(findstring);
-            if (pos != std::string::npos) {
-              new_program.preview_image.replace(pos, findstring.length(), replacestring);
-            }
-            
-            new_program.description     = item["description"].asString();
-            std::replace(new_program.description.begin(), new_program.description.end(), '\n', ' ');
-            new_program.start           = program["startTimeInDefaultTimeZone"].asString();
-            new_program.end             = program["endTimeInDefaultTimeZone"].asString();
-            new_program.starttime_unix  = StringToUnix(new_program.start);
-            new_program.endtime_unix    = StringToUnix(new_program.end);
-            new_program.program_length_minuter = (int)((new_program.endtime_unix - new_program.starttime_unix) / 60);
-            new_program.id              = item["id"].asString();
-            new_program.aktive          = false;
-            new_program.image_path      = makePreviewFilename();                // create file name for image
-            bool har_keyword=false;
-            for (const auto& keyword : program["item"]["keywords"]) {
-              if (har_keyword==false) {
-                std::string tekst = keyword.asString();
-                new_program.keywords = tekst;
-                har_keyword=true;
-              }
-            }
-            tvkanaler.at(ii).programs.push_back(new_program);
-            tvkanaler.at(ii).kanal_name   = item["broadcastChannel"].asString();
-
-            tvkanaler.at(ii).channel_icon_name = "images/tv_icons/";
-            tvkanaler.at(ii).channel_icon_name = tvkanaler.at(ii).channel_icon_name + new_program.broadcastChannel;
-            tvkanaler.at(ii).channel_icon_name = tvkanaler.at(ii).channel_icon_name + ".png";
-            // std::cout << "Added program " << new_program.title << std::endl;
-
-            sql = fmt::format("INSERT INTO mythtvcontroller.program (title, chanid,starttime,endtime,subtitle,description,category,preview_image,image_path) VALUES ('{}',{},'{}','{}','{}','{}','{}','{}','{}')",
-              escape(mconn,new_program.broadcastChannel), 
-              ii, 
-              MariaDateTime(new_program.start),
-              MariaDateTime(new_program.end),
-              escape(mconn,new_program.title), 
-              escape(mconn,new_program.description), 
-              escape(mconn,new_program.keywords),
-              escape(mconn,new_program.preview_image),
-              escape(mconn,new_program.image_path));
-            if (mysql_query(mconn,sql.c_str())!=0) {
-              // debuglogdata = "Error inserting program: ";
-              // write_logfile(logfile,(char *) debuglogdata);
-                // std::cout << "Error inserting program: " << mysql_error(mconn) << std::endl;
-                // std::cout << "SQL: " << sql << std::endl << std::endl;
-            }
-            // create channel in db if not exist
-            husk_ny_kanal=nykanal;
-            nykanal=tvkanaler.at(ii).kanal_name;
-            if (husk_ny_kanal != nykanal) gemkanal=true; else gemkanal=false;
-            if (gemkanal) {
-              sql = fmt::format("INSERT IGNORE INTO mythtvcontroller.channel (chanid, channum, freqid, sourceid, callsign, name, icon, finetune, videofilters, xmltvid, recpriority, contrast, brightness, colour, hue, tvformat, visible, outputfilters, useonairguide, mplexid, serviceid, atsc_major_chan, atsc_minor_chan, last_record, default_authority, commmethod, iptvid, orderid , iconfile) VALUES(0, '', '', 0,'', '{}', '{}', 0, '', '', 0, 32768, 32768, 32768, 32768, NULL, 1, NULL, 0, NULL, NULL, 0, 0, NULL, NULL, 1, NULL, {}, NULL)",tvkanaler.at(ii).kanal_name, tvkanaler.at(ii).kanal_name,channel_nr);
-              if (mysql_query(mconn,sql.c_str())!=0) {
-                std::cout << "Error inserting program: " << mysql_error(mconn) << std::endl;
-              }
-              channel_nr++;
+    }
+    std::ofstream out("dr_programguide.json");
+    out << root;
+    out.close();
+    std::cout << "Gemt som dr_programguide.json" << std::endl;
+    // root er array med kanaler
+    int ii=0;
+    int channel_nr=1;
+    tvkanaler.reserve(10);
+    for (const auto &channel : root) {
+      tv_oversigt_pr_kanal new_kanal;
+      std::string channelId = channel["channelId"].asString();
+      std::cout << "KANAL ID: " << channelId << std::endl;
+      new_kanal.chanid = std::stoi(channelId);
+      // create new tv kanal
+      tvkanaler.push_back(new_kanal);
+      bool gemkanal=false;
+      std::string husk_ny_kanal="";
+      std::string nykanal="";
+      try {
+        for (const auto &program : channel["schedules"]) {
+          const auto &item = program["item"];
+          new_program.broadcastChannel= item["broadcastChannel"].asString();
+          new_program.title           = item["title"].asString();
+          new_program.preview_image   = item["images"]["tile"].asString();
+          // change image size in url
+          // preview image
+          std::string findstring = "Width=1920&Height=1080";
+          std::string replacestring = "Width=230&Height=130";
+          size_t pos = new_program.preview_image.find(findstring);
+          if (pos != std::string::npos) {
+            new_program.preview_image.replace(pos, findstring.length(), replacestring);
+          }
+          
+          new_program.description     = item["description"].asString();
+          std::replace(new_program.description.begin(), new_program.description.end(), '\n', ' ');
+          new_program.start           = program["startTimeInDefaultTimeZone"].asString();
+          new_program.end             = program["endTimeInDefaultTimeZone"].asString();
+          new_program.starttime_unix  = StringToUnix(new_program.start);
+          new_program.endtime_unix    = StringToUnix(new_program.end);
+          new_program.program_length_minuter = (int)((new_program.endtime_unix - new_program.starttime_unix) / 60);
+          new_program.id              = item["id"].asString();
+          new_program.aktive          = false;
+          new_program.image_path      = makePreviewFilename();                // create file name for image
+          bool har_keyword=false;
+          for (const auto& keyword : program["item"]["keywords"]) {
+            if (har_keyword==false) {
+              std::string tekst = keyword.asString();
+              new_program.keywords = tekst;
+              har_keyword=true;
             }
           }
-        } catch (const std::exception& e) {
-            std::cerr << "Error processing channel " << channelId << ": " << e.what() << std::endl;
-        }
-        ii++;
-      }
-      // if ((mconn) && (mres)) mysql_free_result(mres);
-      mysql_close(mconn);
-      curl_slist_free_all(headers);
-      curl_easy_cleanup(curl);
-    } else {
-      std::cout << "Data for this date already exists in the database. Skipping fetch." << std::endl;
+          tvkanaler.at(ii).programs.push_back(new_program);
+          tvkanaler.at(ii).kanal_name   = item["broadcastChannel"].asString();
 
+          tvkanaler.at(ii).channel_icon_name = "images/tv_icons/";
+          tvkanaler.at(ii).channel_icon_name = tvkanaler.at(ii).channel_icon_name + new_program.broadcastChannel;
+          tvkanaler.at(ii).channel_icon_name = tvkanaler.at(ii).channel_icon_name + ".png";
+          // std::cout << "Added program " << new_program.title << std::endl;
+
+          sql = fmt::format("INSERT INTO mythtvcontroller.program (title, chanid,starttime,endtime,subtitle,description,category,preview_image,image_path) VALUES ('{}',{},'{}','{}','{}','{}','{}','{}','{}')",
+            escape(mconn,new_program.broadcastChannel), 
+            ii, 
+            MariaDateTime(new_program.start),
+            MariaDateTime(new_program.end),
+            escape(mconn,new_program.title), 
+            escape(mconn,new_program.description), 
+            escape(mconn,new_program.keywords),
+            escape(mconn,new_program.preview_image),
+            escape(mconn,new_program.image_path));
+          if (mysql_query(mconn,sql.c_str())!=0) {
+            // debuglogdata = "Error inserting program: ";
+            // write_logfile(logfile,(char *) debuglogdata);
+              // std::cout << "Error inserting program: " << mysql_error(mconn) << std::endl;
+              // std::cout << "SQL: " << sql << std::endl << std::endl;
+          }
+          // create channel in db if not exist
+          husk_ny_kanal=nykanal;
+          nykanal=tvkanaler.at(ii).kanal_name;
+          if (husk_ny_kanal != nykanal) gemkanal=true; else gemkanal=false;
+          if (gemkanal) {
+            sql = fmt::format("INSERT IGNORE INTO mythtvcontroller.channel (chanid, channum, freqid, sourceid, callsign, name, icon, finetune, videofilters, xmltvid, recpriority, contrast, brightness, colour, hue, tvformat, visible, outputfilters, useonairguide, mplexid, serviceid, atsc_major_chan, atsc_minor_chan, last_record, default_authority, commmethod, iptvid, orderid , iconfile) VALUES(0, '', '', 0,'', '{}', '{}', 0, '', '', 0, 32768, 32768, 32768, 32768, NULL, 1, NULL, 0, NULL, NULL, 0, 0, NULL, NULL, 1, NULL, {}, NULL)",tvkanaler.at(ii).kanal_name, tvkanaler.at(ii).kanal_name,channel_nr);
+            if (mysql_query(mconn,sql.c_str())!=0) {
+              std::cout << "Error inserting program: " << mysql_error(mconn) << std::endl;
+            }
+            channel_nr++;
+          }
+        }
+      } catch (const std::exception& e) {
+          std::cerr << "Error processing channel " << channelId << ": " << e.what() << std::endl;
+      }
+      ii++;
     }
-    return 0;
+    // if ((mconn) && (mres)) mysql_free_result(mres);
+    mysql_close(mconn);
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+  } else {
+    std::cout << "Data for this date already exists in the database. Skipping fetch." << std::endl;
+
+  }
+  return 0;
 }
 
 
@@ -1716,10 +1724,17 @@ void tv_oversigt::show_tv_oversigt(int selectchanel,int selectprg,bool do_update
       */
       const float programAlpha = (tvguide_icon_over == programId ? 1.0f : fade) * introAlpha;
       renderer.AddRoundedTextureRect(programId, 0, x, y, width, itemH, 10,r, g, b, programAlpha);
-
-      const std::string timeText = fmt::format("{} - {} ",Get_time_min(program.start),Get_time_min(program.end));
+      std::string timeText = fmt::format("{} - {} ",Get_time_min(program.start),Get_time_min(program.end));
       renderer.AddText(&myfont_mini,x + 8, y + 18,timeText,1, 1, 1, tfade);
-      const std::string titleText = fmt::format("{} ",program.title);
+      std::string titleText;
+      titleText = fmt::format("{} ",program.title);
+      int textlength_in_pixel=renderer.GetTextWidth(&myfont, titleText);
+      if (textlength_in_pixel > width) {
+        titleText = fmt::format("{:.2} ",program.title);
+        titleText = titleText + "...";
+      } else {
+        titleText = fmt::format("{:.{}} ",program.title,40);  // maxlength = 30
+      }
       renderer.AddText(&myfont,x + 10, y + 50,titleText,selected ? 0.2f  : 1.0f,selected ? 0.21f : 1.0f,selected ? 0.20f : 1.0f,tfade);
       if (selected) {
         renderer.AddThickLine(x,y,width+x,y,2.0f,1.0f,1.0f,1.0f,fade);
@@ -1737,16 +1752,9 @@ void tv_oversigt::show_tv_oversigt(int selectchanel,int selectprg,bool do_update
           imageProgram = p;
           imageUrl = program.preview_image;
           imagepath = program.image_path;
-          
-          // std::error_code ec;
-          //const auto bytes = std::filesystem::file_size(imagepath.c_str(), ec);
-          // if (!(ec) || (bytes == 0)) {
-            imageThread = std::thread(&tv_oversigt::load_programs_images_thread, this, imageUrl,imagepath);
-          // }
+          imageThread = std::thread(&tv_oversigt::load_programs_images_thread, this, imageUrl,imagepath);
         }
       }
-
-     
       // if program have texture image show it.
       if ((program.preview_image_texture) && (width>150)) {
         int textlength_in_pixel=renderer.GetTextWidth(&myfont, titleText);
@@ -1754,7 +1762,6 @@ void tv_oversigt::show_tv_oversigt(int selectchanel,int selectprg,bool do_update
           renderer.AddTextureRect(0, program.preview_image_texture,(width+x)-70, y+2 , 64.0f, 54.0f,1, 1, 1, 0.8f);
         }
       }
-
       ++visibleProgram;
     }
   }

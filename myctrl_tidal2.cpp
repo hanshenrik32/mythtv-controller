@@ -458,6 +458,7 @@ tidal_class::tidal_class() : antal(0) {
   strcpy(overview_show_cd_name,"");                                           //
   tidal_device_antal = 0;
   tidal_update_loaded_begin = false;                                          // true then we are update the stack data
+  loading_search_string="";
 }
 
 
@@ -3478,7 +3479,10 @@ void tidal_class::process_tidal_search_result(json_value* value, int depth,int x
             tidal_process_name=false;
             if ((depth==7) && (x==0)) {
               a_name = value->u.string.ptr;
-              printf("Artist Name: %s\n", value->u.string.ptr);
+              printf("Artist Name: %s\n", a_name.c_str());
+              std::string logfiletext = fmt::format("Tidal search artist '{}' found.",a_name.c_str());
+              write_logfile(logfile,(char *) logfiletext.c_str());         // add artist name to logfile
+              loading_search_string = a_name;
             }
           }
           if (tidal_process_href) {
@@ -3715,6 +3719,7 @@ int tidal_class::opdatere_tidal_oversigt_searchtxt_online(char *keybuffer,int ty
     }
   } else write_logfile(logfile,(char *) "Libcurl error : https://openapi.tidal.com/search");
   search_loaded=true;
+  // loading_search_string="";
   if (antal==-1) return(-1); else return(httpCode);
 }
 
