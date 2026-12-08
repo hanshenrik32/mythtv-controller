@@ -2358,7 +2358,7 @@ void display() {
       }
     } else if (vis_film_oversigt) {
       if (do_show_movie_search_oversigt==false) {
-        film_oversigt.show_film_oversigt1(0,film_select_iconnr);
+        film_oversigt.show_film_oversigt(0,film_select_iconnr);
       } else {
         film_oversigt.show_film_search_oversigt(0,film_select_iconnr);
       }
@@ -2424,8 +2424,10 @@ void display() {
     // ******************************************************************************************************************
     if (film_oversigt.film_is_playing) {
       if (movieWindow) {
-        film_oversigt.show_vlc_frame(true);
+        // true = movieRenderer
+        film_oversigt.show_vlc_frame(true);           // new window
       } else {
+        // false = renderer                           // normal windows
         film_oversigt.show_vlc_frame(false);
       }
       if (aktiv_tv_oversigt.vis_tv_guide) {
@@ -2780,6 +2782,9 @@ void display() {
     
     if (configdualscreen=="yes") {
       ShowMovieWindow();
+    } else {
+      ShowMovieWindow();
+    // ShowMainWindow();
     }
     
     movie_play_status=film_oversigt.playmovie(fknapnr-1);
@@ -2799,13 +2804,17 @@ void display() {
   if (movie_play_status==-1) {
     status_time_out = time(nullptr);
     if (status_time_out_last==0) {
-      status_time_out_last=status_time_out+3;
+      status_time_out_last=status_time_out+3; // 3 seconds timeout
     }
-    printf("time %ld \n", status_time_out);
-    if ((status_time_out_last>0) && (status_time_out_last>status_time_out)) {
-      show_play_status_info=true;
-    } else {
-      show_play_status_info=false;
+    printf("time %ld  wait time %ld\n", status_time_out,status_time_out_last);
+    if (film_oversigt.libvlc_player_play()) {
+      if ((status_time_out_last>0) && (status_time_out_last>status_time_out)) {
+        show_play_status_info=true;
+      } else {
+        show_play_status_info=false;
+        // movie_play_status=0;
+        // status_time_out_last=0;
+      }
     }
     if (show_play_status_info) {
       printf("Error start play movie \n");
@@ -2872,7 +2881,7 @@ void display() {
       if (do_zoom_tidal_cover || do_zoom_spotify_cover || do_zoom_radio_cover || do_zoom_music_cover) {
         if (radiooversigt.playing) {
           // background
-          renderer.AddTextureRect(0,_texturetidalplayer, config_menu.config_radioplayer_infox, config_menu.config_radioplayer_infoy, config_menu.config_radioplayer_sizx, config_menu.config_radioplayer_sizy,1,1,1,1);
+          renderer.AddTextureRect(30,_texturetidalplayer, config_menu.config_radioplayer_infox, config_menu.config_radioplayer_infoy, config_menu.config_radioplayer_sizx, config_menu.config_radioplayer_sizy,1,1,1,1);
 
           // play button + stop button
           if (menu_icon_over==8) renderer.AddTextureRect(8,_texturemplay, config_menu.config_radioplayer_infox+config_menu.config_radioplayer_play_button_posx,config_menu.config_radioplayer_play_button_posy, config_menu.config_radioplayer_play_button_sizx, config_menu.config_radioplayer_play_button_sizy,1,1,1,1);
@@ -2888,7 +2897,7 @@ void display() {
           }
         } else if (musicoversigt.play()==true) {
           // background
-          renderer.AddTextureRect(0,_texturetidalplayer, config_menu.config_musicplayer_infox, config_menu.config_musicplayer_infoy, config_menu.config_musicplayer_sizx, config_menu.config_musicplayer_sizy,1,1,1,1);
+          renderer.AddTextureRect(30,_texturetidalplayer, config_menu.config_musicplayer_infox, config_menu.config_musicplayer_infoy, config_menu.config_musicplayer_sizx, config_menu.config_musicplayer_sizy,1,1,1,1);
 
           // play button + stop + fw + back button
           if (menu_icon_over==8) renderer.AddTextureRect(8,_texturemplay, config_menu.config_musicplayer_infox+config_menu.config_musicplayer_play_button_posx,config_menu.config_musicplayer_play_button_posy, config_menu.config_musicplayer_play_button_sizx, config_menu.config_musicplayer_play_button_sizy,1,1,1,1);
@@ -5927,8 +5936,11 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             if (id==24) {
               radiooversigt.onScroll(+11.25);
             }
+            // close radio view
+            if (id==30) {
+              do_zoom_radio_cover=!do_zoom_radio_cover;
+            }
           }
-
           
           // stream / movie v
           if (vis_stream_or_movie_oversigt) {
@@ -6130,29 +6142,24 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             }
           }
           
-          if ((vis_music_oversigt) && (do_zoom_music_cover==false)) {
-            if (id==23) {
-              musicoversigt.onScroll(-11.25);
+          if (vis_music_oversigt) {
+            if (do_zoom_music_cover==false) {
+              if (id==23) {
+                musicoversigt.onScroll(-11.25);
+              }
+              if (id==24) {
+                musicoversigt.onScroll(+11.25);
+              }
             }
-            if (id==24) {
-              musicoversigt.onScroll(+11.25);
+
+            
+            if (do_zoom_music_cover) {
+              // close music view
+              if (id==30) {
+                do_zoom_music_cover=!do_zoom_music_cover;
+              }
             }
           }
-
-          // stop music
-          if ((vis_music_oversigt) && (do_zoom_music_cover)) {
-            if (id==9) {
-              do_stop_music=true;
-              do_zoom_music_cover=false;
-              musicoversigt.set_music_is_playing(false);
-              snd=0;
-              id=0;
-              dirmusic.emtydirmusic();      // clear last list
-              sound->release();							// stop last playing song
-              mknapnr = 0;
-            }
-          }
-
 
           // music control
           if ((musicoversigt.get_music_is_playing()) && (do_zoom_music_cover)) {
@@ -6173,6 +6180,16 @@ void handleMouse(int button,int state,int mousex,int mousey) {
                 do_shift_song=true;
                 do_play_music_aktiv_table_nr--;
               }
+            }
+            if (id==9) {
+              do_stop_music=true;
+              do_zoom_music_cover=false;
+              musicoversigt.set_music_is_playing(false);
+              snd=0;
+              id=0;
+              dirmusic.emtydirmusic();      // clear last list
+              sound->release();							// stop last playing song
+              mknapnr = 0;
             }
           }
 
