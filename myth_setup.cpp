@@ -1165,8 +1165,10 @@ void show_setup_wifi() {
     renderer.AddTextureRect(40,_textureclose, 600, 840, 188, 81,1,1,1,0.5f);  
   }
   if (wifinets.active_wifinetwork_name.length()>0) {
-    renderer.AddText(&myfont,540, 400,"Default connected : ",1,1,1,1);
-    renderer.AddText(&myfont,690, 400, wifinets.active_wifinetwork_name ,1,1,1,1);
+    // renderer.AddText(&myfont,540, 400,"Default connected : ",1,1,1,1);
+    // renderer.AddText(&myfont,690, 400, wifinets.active_wifinetwork_name ,1,1,1,1);
+    std::string wifispeed_text=fmt::format("Default connected :{:<20} Speed {:5}",wifinets.active_wifinetwork_name, wifinets.networks.at(0).rate);
+    renderer.AddText(&myfont,540, 400, wifispeed_text ,1,1,1,1);
   } else {
     renderer.AddText(&myfont,540, 400,"Not connected to wifi.",1,1,1,1);
   }

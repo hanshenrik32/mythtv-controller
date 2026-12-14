@@ -25,11 +25,11 @@ const int TIDAL_PLAY_BUTTON=20;
 const int BACKINTIME=28;
 const int FORWARDINTIME=29;
 
-const int SHOW_RADIO_OVERVIEW=80;
-const int SHOW_MUSIC_OVERVIEW=81;
-const int SHOW_SPOTIFY_OVERVIEW=82;
-const int SHOW_STREAM_OVERVIEW=84;                      // new
-const int SHOW_TIDAL_OVERVIEW=83;
+const int SHOW_RADIO_OVERVIEW=80;       // radio view
+const int SHOW_MUSIC_OVERVIEW=81;       // music view
+const int SHOW_SPOTIFY_OVERVIEW=82;     // spotify view
+const int SHOW_STREAM_OVERVIEW=84;      // stream view
+const int SHOW_TIDAL_OVERVIEW=83;       // tidal view
 const int SOUND_SETUP_OVERVIEW=30;
 const int NETWORK_SETUP_OVERVIEW=31;
 const int GFX_SETUP_OVERVIEW=32;
@@ -40,12 +40,14 @@ const int FKEYS_SETUP_OVERVIEW=36;
 const int CLOSE_SETUP_OVERVIEW=37;
 const int VIDEO_SETUP_OVERVIEW=38;
 const int TVGRABER_SETUP_OVERVIEW=39;
-
 const int TEMA_SETUP_OVERVIEW=41;
 const int RSS_SETUP_OVERVIEW=42;
 const int SPOTIFY_SETUP_OVERVIEW=43;
 const int TIDAL_SETUP_OVERVIEW=44;
 const int SETUP_BACKEND=45;
+const int WIFI_SETUP_OVERVIEW=46;
+const int SETUP_ABOUT_OVERVIEW=47;
+const int SETUP_CLOSE_ALL=48;
 const int EXIT_PROGRAM=96;
 
 // const int TIDAL=6;

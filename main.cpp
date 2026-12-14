@@ -5513,7 +5513,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             }
 
              
-            if ((id==46) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
+            if ((id==WIFI_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
               do_show_setup_wifi = true;
               do_show_setup_sound = false;
               do_show_setup_backend = false;
@@ -5528,9 +5528,9 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               do_show_setup_torrent = false;
             }
 
-            if ((id==47) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
-              do_show_setup_wifi = false;
+            if ((id==SETUP_ABOUT_OVERVIEW) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
               do_show_setup_about = true;
+              do_show_setup_wifi = false;
               do_show_setup_sound = false;
               do_show_setup_backend = false;
               do_show_setup_network = false;
@@ -5544,7 +5544,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               do_show_setup_torrent = false;
             }
 
-            if ((id==48) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
+            if ((id==SETUP_CLOSE_ALL) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
               do_show_setup_wifi = false;
               do_show_setup_about = false;
               do_show_setup_sound = false;
@@ -5727,11 +5727,12 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             if ((id==40) && (do_show_setup_network)) do_show_setup_network=false;
 
             //
-            if (id==45) {
+            if (id==SETUP_BACKEND) {
               fprintf(stderr,"45 Button pressed \n");
             }
 
-            if (id==46) {
+            if (id==WIFI_SETUP_OVERVIEW) {
+              
               fprintf(stderr,"46 Button pressed (Wifi netsetup)\n");
             }
 
@@ -13501,20 +13502,17 @@ int main(int argc,char** argv) {
       radiooversigt_antal = radiooversigt.opdatere_radio_oversigt();					// get numbers of radio stations
     }
 
-      // radiooversigt.load_radio_stations_gfx();
+    // radiooversigt.load_radio_stations_gfx();
     recorded_oversigt.opdatere_recorded_oversigt();
     film_oversigt.opdatere_film_oversigt(false);
     datainfoloader_music_v2();      // load music info
-
-    aktiv_tv_oversigt.opdatere_tv_oversigt((char*) "localhost",(char*) "mythtv",(char*) "bimmer");
+    
     // get tvguide from dr proguide
     aktiv_tv_oversigt.get_dr_proguide(0); // 0 = idag 1 = imorgen osv.
     aktiv_tv_oversigt.get_dr_proguide(1);
     aktiv_tv_oversigt.get_dr_proguide(2);
+    aktiv_tv_oversigt.opdatere_tv_oversigt((char*) "localhost",(char*) "mythtv",(char*) "bimmer");
     // get local time
-    
-    // aktiv_tv_oversigt.opdatere_tv_oversigt((char*) "localhost",(char*) "mythtv",(char*) "bimmer");
-
     thread t1(opdate_threadfunction); // start thread to update torrent
     t1.detach();
     // thread for tidal update from the tidal api
