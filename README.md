@@ -24,7 +24,7 @@ cd mythtv-controller
 
 # Start install mythtv-controller.
 
-cmake -S . -B build -DFMOD_ROOT="$PWD/fmodstudioapi20311linux"
+cmake -S . -B build -DFMOD_ROOT="$PWD/fmodstudioapi20400linux"
 
 ### If you get a error about
 ### CMake Error in CMakeLists.txt:
@@ -42,6 +42,7 @@ sudo cmake --build build --target installsound
 # After fmod api install build app.
 
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+
 cmake --build build -j"$(nproc)"
 
 # Install mythtv-controller in /opt/mythtv-controller
