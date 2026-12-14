@@ -1,0 +1,159 @@
+flowchart TB
+  subgraph Entry["Application entry and runtime"]
+    CMake["CMakeLists.txt"]
+    Main["main.cpp"]
+    Main -->|freeglut callbacks| Idle["idle()"]
+    Main -->|freeglut callback| Display["display()"]
+    Main -->|freeglut callback| Keyboard["handleKeypress()"]
+    Main -->|freeglut callback| SpecialKeys["handlespeckeypress()"]
+    Main -->|freeglut callback| Mouse["handleMouse()"]
+    Main -->|freeglut callback| MouseMotion["mouseMotion()"]
+    Main -->|timer callback| Update["update2()"]
+  end
+
+  subgraph UI["Media and application views"]
+    Stream["Stream<br/>myctrl_stream.cpp"]
+    Radio["Radio<br/>myctrl_radio.cpp"]
+    Music["Music<br/>myctrl_music.cpp"]
+    Movies["Movies<br/>myctrl_movie.cpp"]
+    Recorded["Recorded<br/>myctrl_recorded.cpp"]
+    TV["TV guide<br/>myctrl_tvprg.cpp"]
+    Tidal["Tidal<br/>myctrl_tidal2.cpp"]
+    Spotify["Spotify<br/>myctrl_spotify.cpp"]
+    Torrent["Torrent<br/>myctrl_torrent.cpp"]
+    Playlist["Playlists<br/>myctrl_mplaylist.cpp"]
+  end
+
+  subgraph Rendering["Rendering, fonts, and image handling"]
+    Renderer["Renderer<br/>renderer.cpp"]
+    Shader["Shader<br/>shader.cpp"]
+    Font["Fonts<br/>myth_ttffont.cpp"]
+    Text3D["Text 3D<br/>text3d.cpp"]
+    ReadJPG["JPEG loader<br/>readjpg.cpp"]
+    LoadPNG["PNG/texture loader<br/>loadpng.cpp"]
+    Utility["Utility<br/>utility.cpp"]
+  end
+
+  subgraph Media["Media playback"]
+    VLC["VLC wrapper<br/>myth_vlcplayer.cpp"]
+    FMOD["FMOD audio"]
+  end
+
+  subgraph Data["Configuration and persistence"]
+    Setup["Setup<br/>myth_setup.cpp"]
+    SetupSQL["Database setup<br/>myth_setupsql.cpp"]
+    Config["Configuration<br/>myth_config.h"]
+    MySQL["MySQL/MariaDB"]
+    JSON["JSON files"]
+  end
+
+  subgraph Network["Network, web, and HTTP"]
+    Web["Web downloader<br/>myctrl_readwebfile.cpp"]
+    NetCheck["Network/Wi-Fi<br/>checknet.cpp"]
+    Mongoose["Mongoose HTTP server"]
+    Curl["libcurl"]
+  end
+
+  subgraph External["External services and devices"]
+    MythTV["MythTV backend"]
+    TidalAPI["Tidal API"]
+    SpotifyAPI["Spotify API"]
+    RSS["RSS/HTTP streams"]
+    LIRC["LIRC remote"]
+    XMLTV["XMLTV"]
+    TorrentLib["libtorrent"]
+  end
+
+  CMake -->|"builds and links"| Main
+
+  Display --> Stream
+  Display --> Radio
+  Display --> Music
+  Display --> Movies
+  Display --> Recorded
+  Display --> TV
+  Display --> Tidal
+  Display --> Spotify
+  Display --> Torrent
+  Display --> Playlist
+  Display --> Renderer
+  Display --> Font
+
+  Idle -->|friction/update| Tidal
+  Idle -->|friction/update| Spotify
+  Update -->|periodic UI and playback update| Display
+
+  Keyboard --> Stream
+  Keyboard --> Radio
+  Keyboard --> Music
+  Keyboard --> Movies
+  Keyboard --> Recorded
+  Keyboard --> TV
+  Keyboard --> Tidal
+  Keyboard --> Spotify
+  Keyboard --> Torrent
+
+  Mouse --> Stream
+  Mouse --> Radio
+  Mouse --> Music
+  Mouse --> Movies
+  Mouse --> Recorded
+  Mouse --> TV
+  Mouse --> Tidal
+  Mouse --> Spotify
+  Mouse --> Torrent
+  MouseMotion --> Renderer
+
+  Stream -->|"load/play/position"| VLC
+  Stream -->|"load RSS catalog"| RSS
+  Radio -->|"stream control"| VLC
+  Radio -->|"station metadata"| MySQL
+  Radio -->|"load cover art"| LoadPNG
+  Music -->|"load library/playback"| VLC
+  Music -->|"song metadata"| MySQL
+  Movies -->|"movie playback/frame/track controls"| VLC
+  Movies -->|"movie metadata"| MySQL
+  Recorded -->|"recording metadata"| MythTV
+  Recorded -->|"recording metadata"| MySQL
+  TV -->|"channel/program guide"| MythTV
+  TV -->|"guide files"| XMLTV
+  Tidal -->|"authentication/API calls"| TidalAPI
+  Tidal -->|"track metadata/playlists"| MySQL
+  Spotify -->|"authentication/API calls"| SpotifyAPI
+  Spotify -->|"local HTTP callback server"| Mongoose
+  Spotify -->|"track metadata/playlists"| MySQL
+  Torrent -->|"torrent operations"| TorrentLib
+  Playlist -->|"playlist storage"| MySQL
+
+  Setup --> Config
+  Setup --> SetupSQL
+  Setup --> NetCheck
+  SetupSQL --> MySQL
+  Config --> JSON
+
+  NetCheck --> LIRC
+  Web --> Curl
+  Tidal --> Web
+  Spotify --> Web
+  Stream --> Web
+  TV --> Web
+
+  Renderer --> Shader
+  Renderer --> Font
+  Renderer --> ReadJPG
+  Renderer --> LoadPNG
+  Renderer --> Text3D
+  Stream --> Renderer
+  Radio --> Renderer
+  Music --> Renderer
+  Movies --> Renderer
+  Recorded --> Renderer
+  TV --> Renderer
+  Tidal --> Renderer
+  Spotify --> Renderer
+  Torrent --> Renderer
+
+  Main -->|"audio device/stream control"| FMOD
+  Radio -->|"FMOD stream state"| FMOD
+  Tidal -->|"FMOD playback state"| FMOD
+  Spotify -->|"FMOD playback state"| FMOD
