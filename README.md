@@ -24,7 +24,7 @@ cd mythtv-controller
 
 # Start install mythtv-controller.
 
-cmake -S . -B build -DFMOD_ROOT="$PWD/fmodstudioapi20311linux"
+cmake -S . -B build -DFMOD_ROOT="$PWD/fmodstudioapi20400linux"
 
 ### If you get a error about
 ### CMake Error in CMakeLists.txt:
