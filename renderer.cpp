@@ -696,3 +696,80 @@ void Renderer::Flush() {
 }
 
 
+
+
+void Renderer::AddTextureRect3D(GLuint texture,float x, float y,float w, float h,float angleX, float angleY,float r, float g, float b, float a) {
+    if (texture == 0 || w <= 0.0f || h <= 0.0f)
+      return;
+    // Flush ved skift af tekstur eller primitive
+    if (!vertices.empty() && (currentText || currentTexture != texture || currentPrimitive != GL_TRIANGLES)) {
+      Flush();
+    }
+
+    currentPrimitive = GL_TRIANGLES;
+    currentText = false;
+    currentTexture = texture;
+
+    // Centrum af cover
+    const float cx = x + w * 0.5f;
+    const float cy = y + h * 0.5f;
+
+    // Halv bredde og højde
+    const float hw = w * 0.5f;
+    const float hh = h * 0.5f;
+
+    // Kameraafstand
+    const float camera = std::fmax(800.0f, std::hypot(w, h));
+
+    // Beregn sinus og cosinus én gang
+    const float sinX = std::sin(angleX);
+    const float cosX = std::cos(angleX);
+    const float sinY = std::sin(angleY);
+    const float cosY = std::cos(angleY);
+
+    struct Point3D {
+        float x;
+        float y;
+        float z;
+    };
+
+    // Rotation og perspektivprojektion
+    auto project = [&](float px, float py) -> Point3D
+    {
+        // Rotation omkring X-aksen
+        float ry = py * cosX;
+        float rz = py * sinX;
+
+        // Rotation omkring Y-aksen
+        float rx = px * cosY + rz * sinY;
+        float z  = -px * sinY + rz * cosY;
+
+        // Perspektiv
+        float scale = camera / (camera + z);
+
+        return Point3D{
+            cx + rx * scale,
+            cy + ry * scale,
+            z
+        };
+    };
+
+    // Beregn de fire hjørner
+    Point3D p1 = project(-hw, -hh);  // Top left
+    Point3D p2 = project( hw, -hh);  // Top right
+    Point3D p3 = project( hw,  hh);  // Bottom right
+    Point3D p4 = project(-hw,  hh);  // Bottom left
+
+    // To trekanter med tekstur
+    Vertex v[6] = {
+        {p1.x, p1.y, 0.0f, 0.0f, r,g,b,a},
+        {p2.x, p2.y, 1.0f, 0.0f, r,g,b,a},
+        {p3.x, p3.y, 1.0f, 1.0f, r,g,b,a},
+
+        {p1.x, p1.y, 0.0f, 0.0f, r,g,b,a},
+        {p3.x, p3.y, 1.0f, 1.0f, r,g,b,a},
+        {p4.x, p4.y, 0.0f, 1.0f, r,g,b,a}
+    };
+
+    vertices.insert(vertices.end(), v, v + 6);
+}

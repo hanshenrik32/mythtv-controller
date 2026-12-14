@@ -4,7 +4,6 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <mysql.h>
 #include <sys/types.h>                                    // listdir.c
 #include <dirent.h>
@@ -12,12 +11,9 @@
 #include <fmt/format.h>
 #include <iostream>
 #include <fmt/format.h>
-#include <filesystem>
 #include <algorithm>
-
 #include <filesystem>
 #include <functional>
-#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -39,19 +35,12 @@ using namespace std;
 #include "myth_saver.h"
 // #include "myctrl_glprint.h"
 
-// extern mFont font12;  // 12px font
-// extern mFont font18;  // 18px font
-// extern mFont font24;  // 24px font
-
 
 extern Renderer renderer;
-
 extern MFont myfont;
 extern MFont myfont2;
 extern MFont myfont_search_bar;
-
 extern GLuint playing_tidal_icon_texture;
-
 extern GLuint big_search_bar_playlist;                    // big search bar used by sporify search
 extern GLuint big_search_bar_track;                    // big search bar used by sporify search
 extern GLuint big_search_bar_albumm;                    // big search bar used by sporify search
@@ -192,43 +181,6 @@ unsigned int hent_parent_dir_id(int dirid) {
   return(returid);
 }
 
-
-// ****************************************************************************************
-//
-// check about cd cover to created from
-// return fundetnavn variable hvis det er fundet.
-//
-// ****************************************************************************************
-
-int findcoverfile(char *path,char *fundetnavn) {
-  int n=0;
-  bool fundet=false;
-  std::string filepath=path;
-  std::vector <string> filename;
-  filename.push_back("Front.jpg");
-  filename.push_back("front.jpg");
-  filename.push_back("cover.jpg");
-  filename.push_back("Cover.jpg");
-  filename.push_back("Folder.jpg");
-  filename.push_back("folder.jpg");
-  filename.push_back("thumbnail.jpg");
-  filename.push_back("Thumbnail.jpg");
-  filename.push_back("cover.png");
-  while(!(fundet) && (n<filename.size())) {
-    filepath=filepath + "/";			// add next filetype to test for
-    filepath=filepath + filename[n];
-    if (file_exists(filepath.c_str())) fundet=true;
-    n++;
-  }
-  // return file exist tested path
-  if (fundet) {
-    strcpy(fundetnavn,filepath.c_str());
-    return(1);
-  } else {
-    strcpy(fundetnavn,"");
-    return(0);
-  }
-}
 
 // ****************************************************************************************
 //
@@ -604,6 +556,7 @@ GLuint musicoversigt_class::get_textureId(int nr) {
   } else return(0);
 }
 
+
 // *****************************************************************************
 //
 // Load/update music info to new db mythtvcontroller
@@ -614,6 +567,7 @@ GLuint musicoversigt_class::get_textureId(int nr) {
 int musicoversigt_class::opdatere_music_oversigt_nodb() {
   namespace fs = std::filesystem;
   const char *database = (char *) "mythtvcontroller";  
+  std::string tmppath;
   int parent;
   int dirid;
   int sub_dirid;
@@ -647,7 +601,6 @@ int musicoversigt_class::opdatere_music_oversigt_nodb() {
   MYSQL_ROW row2;
   MYSQL_ROW row3;
   int a;
-  std::string icon_filename;
   music_oversigt_type newmusicoversigt_record;
   if (strcmp(configdefaultmusicpath,"")==0) {
     printf("No music patch in config file\nUSe default homedir/Music");
@@ -663,7 +616,6 @@ int musicoversigt_class::opdatere_music_oversigt_nodb() {
     printf("Open dir error ->%s<-\n",dirpath.c_str());
     return 1;
   }
-
   conn=mysql_init(NULL);
   // Connect to database
   if (conn) {
@@ -764,58 +716,14 @@ int musicoversigt_class::opdatere_music_oversigt_nodb() {
             newmusicoversigt_record.artist_id=0;
             newmusicoversigt_record.oversigttype=0;
 
-            icon_filename = fmt::format("{}{}/front.jpg",dirpath,de->d_name);
-
-            auto findCover = [](const fs::path& directory) {
-              for (const char* filename : {
-                    "front.jpg",
-                    "Front.jpg",
-                    "front.png",
-                    "Front.png",
-                    "mythcfront.jpg",
-                    "mythcFront.jpg",
-                    "mythcFront.png",
-                    "mythcfront.png",
-                    "cover.jpg",
-                    "Cover.jpg",
-                    "Cover.png",
-                    "cover.png"
-                  }) {
-                  const fs::path cover = directory / filename;
-                  if (fs::is_regular_file(cover)) {
-                    return cover.string();
-                  }
-              }
-              return std::string{};
-            };
             std::string patch_to_check = dirpath;
             patch_to_check = patch_to_check + de->d_name;
-            std::string tmppath=findCover(patch_to_check);
-            strcpy(newmusicoversigt_record.album_coverfile,tmppath.c_str());
-            if (strlen(newmusicoversigt_record.album_coverfile)==0) printf("\nNo cover found for %s \n",de->d_name);
-
-            /*
-            if (file_exists(icon_filename.c_str())) {
-              strcpy(newmusicoversigt_record.album_coverfile,icon_filename.c_str());
+            tmppath=findcover(patch_to_check);        // get cover file name if exist.
+            if (tmppath.length()>0) {
+              strcpy(newmusicoversigt_record.album_coverfile,tmppath.c_str());        
             } else {
-              icon_filename = fmt::format("{}{}/mythcfront.jpg",dirpath,de->d_name);
-              if (file_exists(icon_filename.c_str())) {
-                strcpy(newmusicoversigt_record.album_coverfile,icon_filename.c_str());
-              } else {
-                icon_filename = fmt::format("{}{}/cover.jpg",dirpath,de->d_name);
-                if (file_exists(icon_filename.c_str())) {
-                  strcpy(newmusicoversigt_record.album_coverfile,icon_filename.c_str());
-                } else {
-                  icon_filename = fmt::format("{}{}/cover.png",dirpath,de->d_name);
-                  if (file_exists(icon_filename.c_str())) {
-                    icon_filename = fmt::format("{}{}/cover.png",dirpath,de->d_name);
-                  } else strcpy(newmusicoversigt_record.album_coverfile,"");
-                }
-              }
+              printf("\nNo cover found for %s \n",de->d_name);
             }
-            if (strlen(newmusicoversigt_record.album_coverfile)==0) printf("No cover found for %s \n",de->d_name);
-            */
-
             musicoversigt.push_back(newmusicoversigt_record);
             parent_dir_id=0;
             // update artist db
@@ -1278,28 +1186,30 @@ int musicoversigt_class::opdatere_music_oversigt_nodb1() {
         }
         return std::string{};
       };
+      /*
       auto findCover = [](const fs::path& directory) {
         for (const char* filename : {
-              "front.jpg",
-              "Front.jpg",
-              "front.png",
-              "Front.png",
-              "mythcfront.jpg",
-              "mythcFront.jpg",
-              "mythcFront.png",
-              "mythcfront.png",
-              "cover.jpg",
-              "Cover.jpg",
-              "Cover.png",
-              "cover.png"
-            }) {
-            const fs::path cover = directory / filename;
-            if (fs::is_regular_file(cover)) {
-              return cover.string();
-            }
+            "front.jpg",
+            "Front.jpg",
+            "front.png",
+            "Front.png",
+            "mythcfront.jpg",
+            "mythcFront.jpg",
+            "mythcFront.png",
+            "mythcfront.png",
+            "cover.jpg",
+            "Cover.jpg",
+            "Cover.png",
+            "cover.png"
+          }) {
+          const fs::path cover = directory / filename;
+          if (fs::is_regular_file(cover)) {
+            return cover.string();
+          }
         }
         return std::string{};
       };
+      */
 
       // ---------------------------------------------------------
       // OPBYG NY OVERSIGT
@@ -1359,7 +1269,7 @@ int musicoversigt_class::opdatere_music_oversigt_nodb1() {
           }
 
           // -----------------------------------------------------
-          // MUSIKFILER I DENNE MAPPE
+          // Check files (file) in this path
           // -----------------------------------------------------
 
           for (const fs::path& file : files) {
@@ -1412,7 +1322,7 @@ int musicoversigt_class::opdatere_music_oversigt_nodb1() {
             ++music_oversigt_loaded_nr;
           }
           // -----------------------------------------------------
-          // UNDERMAPPER
+          // Subdirs
           // -----------------------------------------------------
 
           for (const fs::path& child : directories) {
@@ -1426,7 +1336,7 @@ int musicoversigt_class::opdatere_music_oversigt_nodb1() {
               music_oversigt_type item{};
               copyText(item.album_name, name);
               copyText(item.album_path, name);
-              copyText(item.album_coverfile, findCover(child));
+              copyText(item.album_coverfile, findcover(child));
               item.textureId = 0;
               item.directory_id = childDirectoryId;
               item.parent_id = 0;
@@ -1477,7 +1387,7 @@ int musicoversigt_class::opdatere_music_oversigt_nodb1() {
 
 // ****************************************************************************************
 //
-// callback function for sqlite3
+// callback function for sqlite3 NOT in use
 //
 // ****************************************************************************************
 
@@ -1656,7 +1566,7 @@ int musicoversigt_class::opdatere_music_oversigt(unsigned int directory_id) {
 
 // *********************************************************************************
 //
-// update by search
+// update by search (art=0 - search artist name/other search song name)
 //
 // *********************************************************************************
 
@@ -2153,8 +2063,6 @@ void musicoversigt_class::drawcover(int x, int y, int w, int h, GLuint textureId
 //
 // ****************************************************************************************
 
-
-
 void music_drawLinesOfTextfont(MFont *font,const std::string& text, float x, float y, float scale,int maxWidth,int maxlines,int color,bool center) {
   std::istringstream stream(text);
   std::string word;
@@ -2203,7 +2111,7 @@ void music_drawLinesOfTextfont(MFont *font,const std::string& text, float x, flo
 //
 // ****************************************************************************************
 
-void musicoversigt_class::draw_music_item1(float x,float y,int ii,GLuint normal_icon,GLuint empty_icon,GLuint back_icon,int stream_key_selected,float introProgress,float pulse) {
+void musicoversigt_class::draw_music_item(float x,float y,int ii,GLuint normal_icon,GLuint empty_icon,GLuint back_icon,int stream_key_selected,float introProgress,float pulse) {
   if (ii < 0 || ii >= static_cast<int>(musicoversigt.size()))
     return;
   float progress = std::clamp(introProgress, 0.0f, 1.0f);
@@ -2266,6 +2174,7 @@ void musicoversigt_class::draw_music_item1(float x,float y,int ii,GLuint normal_
 // Not in use
 // 
 // ***********************************************************************************************
+/*
 
 void musicoversigt_class::draw_music_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon,GLuint back_icon, int stream_key_selected) {
   // Baggrund
@@ -2331,7 +2240,7 @@ void musicoversigt_class::draw_music_item(int x, int y,int ii,GLuint normal_icon
   }
 }
 
-
+*/
 
 // ****************************************************************************************
 //
@@ -2550,7 +2459,7 @@ void musicoversigt_class::show_music_oversigt(int music_key_selected) {
       float delay = waveStep * waveDelay;
       progress = std::clamp((elapsed - delay) / duration,0.0f,1.0f);
     }
-    draw_music_item1(x,y,index,normal_icon,normal_icon,back_icon,music_select_iconnr,progress,pulse);
+    draw_music_item(x,y,index,normal_icon,normal_icon,back_icon,music_select_iconnr,progress,pulse);
   }
 }
 

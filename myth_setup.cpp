@@ -39,6 +39,10 @@
 extern Renderer renderer;
 extern FT_Face face;
 
+extern fmod_control fmod_system_view;
+
+extern std::vector<std::string> fmod_plugins;                         // fmod plugins
+extern std::vector<std::string> outputdevices;
 
 using namespace std;
 namespace fs = std::filesystem;
@@ -72,8 +76,9 @@ extern FMOD::System    *sndsystem;
 
 extern MFont myfont;
 extern MFont myfont2;
+extern MFont myfont_mini;
 
-extern char avalible_device[10][256];			                    // sound system devises list
+// extern char avalible_device[10][256];			                    // sound system devises list
 extern int setup_icon_over;
 
 // controll rss
@@ -148,6 +153,7 @@ extern GLuint setupnetworkwlanback;
 extern GLuint setupscreenback;
 extern GLuint setupbackend;
 extern GLuint _texturesetupwifi;
+extern GLuint _texturesetupabout;
 
 extern GLuint setuptemaback;                        //
 extern GLuint setupfontback;                        //
@@ -232,8 +238,6 @@ void drawPeakMarker(float cx, float cy, float value) {
         glVertex2f(x2, y2);
     glEnd();
 }
-
-
 
 // *****************************************************************************
 //
@@ -1011,6 +1015,139 @@ void show_wlan_networks(int valgtnr) {
 }
 
 
+// **********************************************************************************************
+//
+// About page view.
+//
+// **********************************************************************************************
+
+// ****************************************************************************************
+//
+// Funktion to draw lines of text in screen.
+//
+// ****************************************************************************************
+
+void old_setup_drawLinesOfTextfont(MFont *font,const std::string& text, float x, float y, float scale,int maxWidth,int maxlines,int color,bool center) {
+  std::istringstream stream(text);
+  std::string word;
+  std::string currentLine;
+  std::string formattext;
+  float yoffset=0.0f;
+  int linecount=0;
+  while (stream >> word) {
+    // Check if adding the word exceeds the maximum width then print the line
+    if (currentLine.length() + word.length() + 1 > maxWidth) {
+      if (currentLine.length()>0) {
+        if (center) formattext = fmt::format("{:^{}s}",currentLine,maxWidth);
+        else formattext = fmt::format("{}",currentLine);
+        renderer.AddText(font, x, y+yoffset  ,formattext,1,1,1,1);
+        currentLine = word; // Start a new line with the current word
+        linecount++;
+        yoffset+=18.0f;
+      } else {
+        currentLine = word; // Start a new line with the current word
+      }
+    } else {
+      if (!currentLine.empty()) {
+        currentLine += " "; // Add a space before the next word
+      }
+      currentLine += word; // Add the word to the current line
+    }
+    if (linecount>maxlines) break;
+  }
+    // Print any remaining text in the current line
+  if (linecount<=maxlines) {
+    if (!currentLine.empty()) {
+      if (currentLine.length()>maxWidth) currentLine.resize(maxWidth);
+      if (center) formattext = fmt::format("{:^{}s}",currentLine,maxWidth);
+      else formattext = fmt::format("^{}",currentLine,maxWidth);
+      renderer.AddText(font, x, y+yoffset  ,formattext,1,1,1,1);
+    }
+  }
+}
+
+
+void setup_drawLinesOfTextfont(MFont *font, const std::string& text,float x, float y, float scale, int maxWidth, int maxlines, int color, bool center) {
+  if (maxWidth <= 0 || maxlines <= 0)
+      return;
+  const auto width = static_cast<std::size_t>(maxWidth);
+  const float lineHeight = 18.0f;
+  int linecount = 0;
+  auto drawLine = [&](const std::string& line) {
+    if (!line.empty()) {
+      const std::string formatted = center
+          ? fmt::format("{:^{}s}", line, maxWidth)
+          : line;
+
+      renderer.AddText(font, x, y + linecount * lineHeight, formatted, 1, 1, 1, 1);
+    }
+    ++linecount;  // En tom linje bruger også en linjeplads.
+  };
+  std::istringstream input(text);
+  std::string sourceLine;
+  while (linecount < maxlines && std::getline(input, sourceLine)) {
+    std::istringstream words(sourceLine);
+    std::string word;
+    std::string currentLine;
+    while (words >> word) {
+      if (!currentLine.empty()) {
+        if (currentLine.size() + 1 + word.size() > width) {
+          drawLine(currentLine);
+          if (linecount >= maxlines)
+              return;
+          currentLine.clear();
+        } else {
+          currentLine += ' ';
+        }
+      }
+      currentLine += word;
+    }
+    drawLine(currentLine);
+  }
+}
+
+
+void show_setup_about() {
+  // background
+  renderer.AddTextureRect(0,setupscreenback, 500, 300, 800, 650,1,1,1,1);
+  // close button
+  if (setup_icon_over==48) {
+    renderer.AddTextureRect(48,_textureclose, 800, 840, 188, 81,1,1,1,1);
+  } else {
+    renderer.AddTextureRect(48,_textureclose, 800, 840, 188, 81,1,1,1,0.5f);  
+  }
+  const std::string aboutText = R"(
+  Version 0.53.2
+ 
+  Version history.
+
+mythtv-controller ver 0.55.1 Tema update and more access to settings in tema json config files.
+
+mythtv-controller ver 0.54.1 you can see tvguide overlaw on movies playing by pressing t - for tv guide. 
+                             All opengl calls is 500% faster now.
+
+mythtv-controller ver 0.50.0 - New plasma screen saver. Other errors is fixed to.
+
+mythtv-controller ver 0.46.1 - new scroll functions.
+
+mythtv-controller ver 0.32.6 -Now 32/64B version
+
+Howto install.
+
+The ease way is to download the deb version by dubble click on it.
+
+The source version install is like this.
+
+This packets need to be installed on Ubuntu.
+
+Se install.txt for arch linux install.
+
+Programmed by Hans-Henrik Grüner-Pedersen release under GPL hanshenrik32@gmail.com)";
+  // renderer.AddText(&myfont,540, 400,aboutText,1,1,1,1);
+  setup_drawLinesOfTextfont(&myfont,aboutText,540,400,18,80,20,1,0);
+}
+
+
 
 // **********************************************************************************************
 //
@@ -1287,14 +1424,18 @@ std::string select_sound_output_device() {
   std::string filename="";
   std::string device_list="";
   for(int i=0;i<numbersofsoundsystems;i++) {
-    if (i==0) device_list=device_list + "TRUE ";
-    else device_list=device_list + "FALSE ";
+    if (i==0) device_list=device_list + " ";
+    int device_id_nr=fmod_system_view.fmod_outputdevices.at(i).id;
+    std::string device_name_nr=fmod_system_view.fmod_outputdevices.at(i).outputdevice_name;
+    device_list=device_list + std::to_string(device_id_nr);
+    device_list=device_list + " ";
     device_list=device_list + "\"";
-    device_list=device_list + avalible_device[i];
-     device_list=device_list + "\"";
+    device_list=device_list + device_name_nr;
+    device_list=device_list + "\" ";
   }
-  std::string popenstring="/usr/bin/zenity --list --title=\"Sound device output\" --radiolist --column=\"Vælg\" --column=\"Type\" ";
-  popenstring=popenstring +  device_list;
+  // std::string popenstring="/usr/bin/zenity --list --title=\"Sound device output\" --radiolist --column=\"Vælg\" --column=\"Type\" --hide-column=1 --print-column=1 ";
+  std::string popenstring="/usr/bin/zenity --list --title=\"Sound device output\" --radiolist --text=\"Vælg lydudgang\"  --column=\"Vælg\" --column=\"Type\" --print-column=1 ";
+  popenstring=popenstring + device_list;
   /*
   eks
   std::string popenstring="/usr/bin/zenity --list --title=\"Sound device output\" --radiolist --column=\"Vælg\" --column=\"Type\" \  
@@ -1314,14 +1455,21 @@ std::string select_sound_output_device() {
   fclose(f);
   if (strlen(filenamepath)>0) {
     filename = filenamepath;
+    filename.erase(std::remove(filename.begin(), filename.end(), '\n'), filename.end());
   }
   return(filename);
 }
 
 
+// *******************************************************************************
+//
 // set output sound device
+//
+// *******************************************************************************
 
 bool SetOutputDevice(FMOD::System* system, int deviceId) {
+  int activeId = -1;
+  char name[256] = {};
   if (!system)
     return false;
   int count = 0;
@@ -1334,17 +1482,33 @@ bool SetOutputDevice(FMOD::System* system, int deviceId) {
     std::printf("Kan ikke skifte lydoutput: %s\n",FMOD_ErrorString(result));
       return false;
   }
+  result = system->getDriver(&activeId);
+  if (result == FMOD_OK) {
+    result = system->getDriverInfo(activeId, name, sizeof(name), nullptr, nullptr, nullptr, nullptr);
+  }
+  if (result != FMOD_OK) {
+    std::printf("Kan ikke læse aktiv FMOD-driver: %s\n", FMOD_ErrorString(result));
+    return false;
+  }
+  std::printf("FMOD: ønsket id=%d, aktivt id=%d, navn='%s'\n",deviceId, activeId, name);
   return true;
 }
+
+
+// *********************************************************************************
+//
+// Show sound setup
+//
+// *********************************************************************************
 
 
 void show_setup_sound() {
    renderer.AddTextureRect(0,setupsoundback, 400, 300, 800, 500,1,1,1,1);
   // close
   if (setup_icon_over==40) {
-    renderer.AddTextureRect(40,_textureclose, 600, 700, 188, 81,1,1,1,1);
+    renderer.AddTextureRect(40,_textureclose, 700, 700, 188, 81,1,1,1,1);
   } else {
-    renderer.AddTextureRect(40,_textureclose, 600, 700, 188, 81,1,1,1,0.5f);
+    renderer.AddTextureRect(40,_textureclose, 700, 700, 188, 81,1,1,1,0.5f);
   }
   // renderer.AddTextureRect(40,_textureclose, 600, 700, 188, 81,1,1,1,1);
   renderer.AddText(&myfont,500,400+(0*18),"Output device",1,1,1,1);
@@ -1362,6 +1526,16 @@ void show_setup_sound() {
   if (do_show_setup_select_linie==2) {
     strcpy(keybuffer,"FMOD");
   }
+  int n=0;
+  renderer.AddText(&myfont,500,400+(5*18),"Plugins",1,1,1,1);
+  
+  while((n<fmod_system_view.fmod_plugins[n].size()) && (n<12)) { 
+    if (fmod_system_view.fmod_plugins[n].length()>0) {
+      renderer.AddText(&myfont_mini,650,400+((5+n)*18),fmod_system_view.fmod_plugins[n],1,1,1,1);      
+    }
+    n++;
+  }
+  
 }
 
 
@@ -2764,6 +2938,14 @@ void show_setup_interface() {
   ypos=200+300;
   if (setup_icon_over==46) renderer.AddTextureRect(46,_texturesetupwifi, xpos, ypos, winsizx, winsizy,1,1,1,1);
   else renderer.AddTextureRect(46,_texturesetupwifi, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
+
+  // about
+  xpos=300+0; // 1000
+  ypos=200+500;
+  if (setup_icon_over==47) renderer.AddTextureRect(47,_texturesetupabout, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  else renderer.AddTextureRect(47,_texturesetupabout, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
+
+
   // close button
   xpos=200+400;
   ypos=900+10;

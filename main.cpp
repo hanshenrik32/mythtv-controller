@@ -68,6 +68,11 @@ static int movieWindow=0;
 static int mainWindow=0;
 bool movieWindowVisible = false;
 
+
+// fmod info class
+
+fmod_control fmod_system_view;
+
 char systemcommand[8192];
 bool vis_error = false;
 int vis_error_timeout=0;
@@ -93,6 +98,8 @@ int menu_icon_over=0;
 float menu_icon_rcolor=0.65f;
 float menu_icon_gcolor=0.65f;
 float menu_icon_bcolor=0.65f;
+
+
 
 
 // json
@@ -163,6 +170,7 @@ MFont myfont_tv_guide_overskrift;
 MFont myfont_mini;
 MFont myfont_torrent_overskrift;
 MFont myfont_torrent_list;
+MFont myfont_torrent_options;
 MFont myfont_search_bar;
 MFont myfont_debug_font;
 
@@ -209,7 +217,6 @@ int tvvisvalgttype=1;
 
 
 
-char avalible_device[10][256];			                    // sound system devises list
 int numbersofsoundsystems=0;                              // antal devices
 char configdeviceid[256];                               // music device name
 char configmythsoundsystem[256];	                   		// selected soundsystem output device 0 = default
@@ -619,6 +626,7 @@ GLuint setuptorrent_background;
 GLuint setuptidalback;
 GLuint setupbackend;
 GLuint _texturesetupwifi;
+GLuint _texturesetupabout;
 GLuint textureId_uv2;
 
 
@@ -716,6 +724,7 @@ int swknapnr=0;                                           //
 bool do_show_setup_screen = false;                        // Show screen setuo view
 bool do_show_setup_tema = false;                          // show tema setup view
 bool do_show_setup_wifi = false;
+bool do_show_setup_about = false;
 bool do_show_setup_sound = false;                         // Show sound setup view
 
 bool firsttime_xmltvupdate = true;                      // update tvguide xml files first start (force)
@@ -2339,7 +2348,7 @@ void display() {
       streamoversigt.show_stream_oversigt(1);
     }
     if (vis_radio_oversigt) {
-      radiooversigt.show_radio_oversigt1( _textureId_dir_radio , 0 , _textureIdback , onlineradio320 , 0);
+      radiooversigt.show_radio_oversigt( _textureId_dir_radio , 0 , _textureIdback , onlineradio320 , 0);
     }
     // tidal stuf
     if (vis_tidal_oversigt) {
@@ -2358,7 +2367,7 @@ void display() {
       }
     } else if (vis_film_oversigt) {
       if (do_show_movie_search_oversigt==false) {
-        film_oversigt.show_film_oversigt1(0,film_select_iconnr);
+        film_oversigt.show_film_oversigt(0,film_select_iconnr);
       } else {
         film_oversigt.show_film_search_oversigt(0,film_select_iconnr);
       }
@@ -2424,8 +2433,10 @@ void display() {
     // ******************************************************************************************************************
     if (film_oversigt.film_is_playing) {
       if (movieWindow) {
-        film_oversigt.show_vlc_frame(true);
+        // true = movieRenderer
+        film_oversigt.show_vlc_frame(true);           // new window
       } else {
+        // false = renderer                           // normal windows
         film_oversigt.show_vlc_frame(false);
       }
       if (aktiv_tv_oversigt.vis_tv_guide) {
@@ -2556,7 +2567,7 @@ void display() {
     float strlength;
     do_zoom_film_aktiv_nr=fknapnr-1;
     // draw window
-    renderer.AddTextureRect(0,_texturemovieinfobox, config_menu.config_movieplayer_infox,config_menu.config_movieplayer_infoy, config_menu.config_movieplayer_sizx, config_menu.config_movieplayer_sizy,1,1,1,1);
+    renderer.AddTextureRect(30,_texturemovieinfobox, config_menu.config_movieplayer_infox,config_menu.config_movieplayer_infoy, config_menu.config_movieplayer_sizx, config_menu.config_movieplayer_sizy,1,1,1,1);
     // play button
     if (menu_icon_over==8) renderer.AddTextureRect(PLAYBUTTON,_texturemplay, config_menu.config_mediaplayer_play_button_posx , config_menu.config_mediaplayer_play_button_posy, config_menu.config_mediaplayer_play_button_sizx, config_menu.config_mediaplayer_play_button_sizy,1,1,1,1);
     else renderer.AddTextureRect(PLAYBUTTON,_texturemplay,config_menu.config_mediaplayer_play_button_posx , config_menu.config_mediaplayer_play_button_posy, config_menu.config_mediaplayer_play_button_sizx, config_menu.config_mediaplayer_play_button_sizy,0.85f,0.85f,0.85f,1);
@@ -2780,6 +2791,9 @@ void display() {
     
     if (configdualscreen=="yes") {
       ShowMovieWindow();
+    } else {
+      ShowMovieWindow();
+    // ShowMainWindow();
     }
     
     movie_play_status=film_oversigt.playmovie(fknapnr-1);
@@ -2799,13 +2813,17 @@ void display() {
   if (movie_play_status==-1) {
     status_time_out = time(nullptr);
     if (status_time_out_last==0) {
-      status_time_out_last=status_time_out+3;
+      status_time_out_last=status_time_out+3; // 3 seconds timeout
     }
-    printf("time %ld \n", status_time_out);
-    if ((status_time_out_last>0) && (status_time_out_last>status_time_out)) {
-      show_play_status_info=true;
-    } else {
-      show_play_status_info=false;
+    printf("time %ld  wait time %ld\n", status_time_out,status_time_out_last);
+    if (film_oversigt.libvlc_player_play()) {
+      if ((status_time_out_last>0) && (status_time_out_last>status_time_out)) {
+        show_play_status_info=true;
+      } else {
+        show_play_status_info=false;
+        // movie_play_status=0;
+        // status_time_out_last=0;
+      }
     }
     if (show_play_status_info) {
       printf("Error start play movie \n");
@@ -2863,7 +2881,7 @@ void display() {
   //
   // ** show music/radio play status window **
   //
-  // show player info for all music types (fmod files)
+  // show player info for all played music types (fmod files)
   //
   // ******************************************************************************************************************
   if ((visur==false) && ((do_zoom_tidal_cover) || (do_zoom_spotify_cover) || (do_zoom_music_cover) || (do_zoom_radio_cover))) {
@@ -2872,7 +2890,7 @@ void display() {
       if (do_zoom_tidal_cover || do_zoom_spotify_cover || do_zoom_radio_cover || do_zoom_music_cover) {
         if (radiooversigt.playing) {
           // background
-          renderer.AddTextureRect(0,_texturetidalplayer, config_menu.config_radioplayer_infox, config_menu.config_radioplayer_infoy, config_menu.config_radioplayer_sizx, config_menu.config_radioplayer_sizy,1,1,1,1);
+          renderer.AddTextureRect(30,_texturetidalplayer, config_menu.config_radioplayer_infox, config_menu.config_radioplayer_infoy, config_menu.config_radioplayer_sizx, config_menu.config_radioplayer_sizy,1,1,1,1);
 
           // play button + stop button
           if (menu_icon_over==8) renderer.AddTextureRect(8,_texturemplay, config_menu.config_radioplayer_infox+config_menu.config_radioplayer_play_button_posx,config_menu.config_radioplayer_play_button_posy, config_menu.config_radioplayer_play_button_sizx, config_menu.config_radioplayer_play_button_sizy,1,1,1,1);
@@ -2884,11 +2902,11 @@ void display() {
           GLuint radiotexture_2;
           radiotexture_2=radiooversigt.get_texture(radiooversigt.playingstationnr-1);
           if (radiotexture_2) {
-            renderer.AddTextureRect(0,radiotexture_2, config_menu.config_radioplayer_coverx,config_menu.config_radioplayer_covery,config_menu.config_radioplayer_cover_sizx, config_menu.config_radioplayer_cover_sizy, 1,1,1,1);
+            renderer.AddTextureRect(0,radiotexture_2, config_menu.config_radioplayer_coverx,config_menu.config_radioplayer_covery,config_menu.config_radioplayer_cover_sizx, config_menu.config_radioplayer_cover_sizy-2, 1,1,1,1);
           }
         } else if (musicoversigt.play()==true) {
           // background
-          renderer.AddTextureRect(0,_texturetidalplayer, config_menu.config_musicplayer_infox, config_menu.config_musicplayer_infoy, config_menu.config_musicplayer_sizx, config_menu.config_musicplayer_sizy,1,1,1,1);
+          renderer.AddTextureRect(30,_texturetidalplayer, config_menu.config_musicplayer_infox, config_menu.config_musicplayer_infoy, config_menu.config_musicplayer_sizx, config_menu.config_musicplayer_sizy,1,1,1,1);
 
           // play button + stop + fw + back button
           if (menu_icon_over==8) renderer.AddTextureRect(8,_texturemplay, config_menu.config_musicplayer_infox+config_menu.config_musicplayer_play_button_posx,config_menu.config_musicplayer_play_button_posy, config_menu.config_musicplayer_play_button_sizx, config_menu.config_musicplayer_play_button_sizy,1,1,1,1);
@@ -2915,7 +2933,6 @@ void display() {
           else  renderer.AddTextureRect(10,_texturemlast, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_ff_button_posx,config_menu.config_tidalplayer_ff_button_posy, config_menu.config_tidalplayer_ff_button_sizx, config_menu.config_tidalplayer_ff_button_sizy,0.85f,0.85f,0.85f,1);
           if (menu_icon_over==11) renderer.AddTextureRect(11,_texturemnext, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_bw_button_posx,config_menu.config_tidalplayer_bw_button_posy, config_menu.config_tidalplayer_bw_button_sizx, config_menu.config_tidalplayer_bw_button_sizy,1,1,1,1);
           else renderer.AddTextureRect(11,_texturemnext, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_bw_button_posx,config_menu.config_tidalplayer_bw_button_posy, config_menu.config_tidalplayer_bw_button_sizx, config_menu.config_tidalplayer_bw_button_sizy,0.85f,0.85f,0.85f,1);
-
           if (tidal_oversigt.aktiv_song_tidal_icon) {
             renderer.AddTextureRect(0,tidal_oversigt.aktiv_song_tidal_icon, config_menu.config_tidalplayer_coverx,config_menu.config_tidalplayer_covery, config_menu.config_tidalplayer_cover_sizx, config_menu.config_tidalplayer_cover_sizy,1,1,1,1);
           } else {
@@ -3186,7 +3203,10 @@ void display() {
   // show loading
   if ((vis_tidal_oversigt) && (do_show_tidal_search_oversigt)) {
     if (tidal_oversigt_loaded_begin) {
+      // show loading text
+      std::string loadinginfo_text=fmt::format("Artist found: {:.30} ",tidal_oversigt.loading_search_string);
       renderer.AddTextureRect(0,_texturetidalloading, config_menu.config_tidalplayer_infox+146,config_menu.config_tidalplayer_play_button_posy-124, 785/2, 486/2,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_tidalplayer_infox+220, config_menu.config_tidalplayer_infoy+(6*18) ,loadinginfo_text,1,1,1,1);
       // std::cout << " Loading tidal stuf" << "\n";
     }
   }
@@ -3350,14 +3370,14 @@ void display() {
   }
 
   // first show status window
-  if ((tidal_oversigt.tidal_stop_loader_thread==false) && (tidal_oversigt.startplay) && (tidal_start_delay<5) && (!(visur))) {
+  if ((tidal_oversigt.stopSearch==false) && (tidal_oversigt.startplay) && (tidal_start_delay<5) && (!(visur))) {
       renderer.AddTextureRect(0,_texturetidalloading, 550, 400, 551, 328,1,1,1,1);
   }
   if (tidal_oversigt.startplay) {
     tidal_start_delay++;
   }
 
-  if ((tidal_oversigt.tidal_stop_loader_thread) && (tidal_oversigt.search_loaded==false)) {
+  if ((tidal_oversigt.stopSearch) && (tidal_oversigt.search_loaded==false)) {
     renderer.AddTextureRect(0,_texturetidalwait, 550, 400, 551, 328,1,1,1,1);
   }
   if ((vis_radio_oversigt) && (show_radio_options)) {
@@ -3977,6 +3997,7 @@ void display() {
     if (do_show_setup_torrent) show_setup_torrent();                    // torrent setup
     if (do_show_setup_tema) show_setup_tema();                          // tema
     if (do_show_setup_wifi) show_setup_wifi();                          // tema
+    if (do_show_setup_about) show_setup_about();                          // tema
     if (do_show_setup_rss) show_setup_rss(configrss_ofset);
     if (do_show_setup_keys) show_setup_keys();
     if (do_show_tvgraber) show_setup_tv_graber(tvchannel_startofset);   // tv graber
@@ -5329,7 +5350,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
           // in setup menu
           if (do_show_setup) {
             // test for setup menu sound
-            if ((id==SOUND_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)  && (do_show_setup_wifi==false)) {
+            if ((id==SOUND_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_wifi==false) && (do_show_setup_about==false)) {
               do_show_setup_sound = true;
               // do_show_setup_sql = false;
               do_show_setup_backend = false;
@@ -5506,6 +5527,39 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               do_show_setup_tidal = false;
               do_show_setup_torrent = false;
             }
+
+            if ((id==47) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
+              do_show_setup_wifi = false;
+              do_show_setup_about = true;
+              do_show_setup_sound = false;
+              do_show_setup_backend = false;
+              do_show_setup_network = false;
+              do_show_setup_screen = false;
+              do_show_setup_tema = false;
+              do_show_setup_font = false;
+              do_show_setup_keys = false;
+              do_show_videoplayer = false;
+              do_show_tvgraber = false;
+              do_show_setup_tidal = false;
+              do_show_setup_torrent = false;
+            }
+
+            if ((id==48) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
+              do_show_setup_wifi = false;
+              do_show_setup_about = false;
+              do_show_setup_sound = false;
+              do_show_setup_backend = false;
+              do_show_setup_network = false;
+              do_show_setup_screen = false;
+              do_show_setup_tema = false;
+              do_show_setup_font = false;
+              do_show_setup_keys = false;
+              do_show_videoplayer = false;
+              do_show_tvgraber = false;
+              do_show_setup_tidal = false;
+              do_show_setup_torrent = false;
+            }
+
 
             // test for close windows again icon for all other windows in setup glLoadName(40)
             if ((id==40) && ((do_show_setup_tidal) || (do_show_setup_spotify) || (do_show_setup_sound) || (do_show_setup_screen) || (do_show_setup_backend) || (do_show_setup_torrent) || (do_show_setup_network) || (do_show_setup_tema) || (do_show_setup_font) || (do_show_setup_keys) || (do_show_videoplayer) || (do_show_setup_rss) || (do_show_tvgraber) || (do_show_setup_wifi))) {
@@ -5924,8 +5978,11 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             if (id==24) {
               radiooversigt.onScroll(+11.25);
             }
+            // close radio view
+            if (id==30) {
+              do_zoom_radio_cover=!do_zoom_radio_cover;
+            }
           }
-
           
           // stream / movie v
           if (vis_stream_or_movie_oversigt) {
@@ -5965,8 +6022,15 @@ void handleMouse(int button,int state,int mousex,int mousey) {
           //
           if (vis_film_oversigt) {
             if ((film_oversigt.editmode==0) && (film_oversigt.dragging==false) && (film_oversigt.moved==false) && (film_oversigt.gettouchbutton==true)) {
+
+              if (film_oversigt.editmode==0) {
+                if (id==30) {
+                  do_zoom_film_cover=!do_zoom_film_cover;
+                }
+              }
+
               // har vi valgt en film.
-              if (id>99) {
+              if ((id>99) && (film_oversigt.editmode==0)) {
                 printf("Vælg film \n");
                 fknapnr=id-99;
                 film_key_selected=fknapnr;
@@ -6120,29 +6184,24 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             }
           }
           
-          if ((vis_music_oversigt) && (do_zoom_music_cover==false)) {
-            if (id==23) {
-              musicoversigt.onScroll(-11.25);
+          if (vis_music_oversigt) {
+            if (do_zoom_music_cover==false) {
+              if (id==23) {
+                musicoversigt.onScroll(-11.25);
+              }
+              if (id==24) {
+                musicoversigt.onScroll(+11.25);
+              }
             }
-            if (id==24) {
-              musicoversigt.onScroll(+11.25);
+
+            
+            if (do_zoom_music_cover) {
+              // close music view
+              if (id==30) {
+                do_zoom_music_cover=!do_zoom_music_cover;
+              }
             }
           }
-
-          // stop music
-          if ((vis_music_oversigt) && (do_zoom_music_cover)) {
-            if (id==9) {
-              do_stop_music=true;
-              do_zoom_music_cover=false;
-              musicoversigt.set_music_is_playing(false);
-              snd=0;
-              id=0;
-              dirmusic.emtydirmusic();      // clear last list
-              sound->release();							// stop last playing song
-              mknapnr = 0;
-            }
-          }
-
 
           // music control
           if ((musicoversigt.get_music_is_playing()) && (do_zoom_music_cover)) {
@@ -6163,6 +6222,16 @@ void handleMouse(int button,int state,int mousex,int mousey) {
                 do_shift_song=true;
                 do_play_music_aktiv_table_nr--;
               }
+            }
+            if (id==9) {
+              do_stop_music=true;
+              do_zoom_music_cover=false;
+              musicoversigt.set_music_is_playing(false);
+              snd=0;
+              id=0;
+              dirmusic.emtydirmusic();      // clear last list
+              sound->release();							// stop last playing song
+              mknapnr = 0;
             }
           }
 
@@ -6345,6 +6414,12 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               if (do_show_tidal_search_oversigt) {
                 tidal_oversigt.tidalIntroStarted=false;
                 tidal_oversigt.opdatere_tidal_oversigt(0);
+                printf("do_show_tidal_search_oversigt = true \n");
+              } else {
+                
+                tidal_oversigt.opdatere_tidal_oversigt(0);
+
+                printf("do_show_tidal_search_oversigt = false \n");
               }
             }
             // down button
@@ -8239,8 +8314,9 @@ void handleKeypress(unsigned char key, int x, int y) {
           save_ask_save_playlist=false;
           ask_save_playlist=false;
         }
-        if ((do_show_tidal_search_oversigt) && (tidal_oversigt.tidal_stop_loader_thread==false)) {
-          tidal_oversigt.tidal_stop_loader_thread=true;
+        if ((do_show_tidal_search_oversigt) && (tidal_oversigt.stopSearch==false)) {
+          // tidal_oversigt.tidal_stop_loader_thread=true;
+          tidal_oversigt.stopSearch = true;
           key=0;
         }
 
@@ -8397,7 +8473,7 @@ void handleKeypress(unsigned char key, int x, int y) {
           //spotify_oversigt.load_spotify_iconoversigt();
           //spotify_oversigt.set_search_loaded();                           // triger icon loader
           key=0;
-        } else if ((do_show_torrent==false) && (vis_tidal_oversigt) && (tidal_oversigt.tidal_stop_loader_thread==false)) {
+        } else if ((do_show_torrent==false) && (vis_tidal_oversigt) && (tidal_oversigt.stopSearch==false)) {
           ask_save_playlist=false;
           hent_tidal_search=false;
           vis_tidal_oversigt=false;
@@ -8469,10 +8545,14 @@ void handleKeypress(unsigned char key, int x, int y) {
           if (do_zoom_radio_cover) do_zoom_radio_cover=false;                           // show/hide music player info
           else {
             // opdate radiooverview (reset view)
-            write_logfile(logfile,(char *) "Load radioo overview.");
+            write_logfile(logfile,(char *) "Load radio overview.");
             radiooversigt.clean_radio_oversigt();
             radiooversigt.opdatere_radio_oversigt(0);
             radiooversigt.load_radio_stations_gfx();
+            radiooversigt.scrollPos=0;
+            radiooversigt.selected_icon_in_view = 1;
+            radio_key_selected = 1;
+            radio_select_iconnr = 1;
           }                
         }
         if (vis_film_oversigt) do_zoom_film_cover=!do_zoom_film_cover;             // film info
@@ -8702,6 +8782,7 @@ void handleKeypress(unsigned char key, int x, int y) {
 
           // set save flag of playlist
           if (vis_tidal_oversigt) {
+            tidal_oversigt.stopSearch = false;    // fjern stop flag
             if (ask_save_playlist) {
               save_ask_save_playlist = true;        // set save flag
             }
@@ -9205,8 +9286,12 @@ void handleKeypress(unsigned char key, int x, int y) {
           switch(do_show_setup_select_linie) {
             case 0: device_selected=select_sound_output_device();
                     if (device_selected.length()>0) {
-                      SetOutputDevice(sndsystem,0);
-                      strcpy(configmythsoundsystem,device_selected.c_str());
+                      int ii=std::atoi(device_selected.c_str());
+                      if  (SetOutputDevice(sndsystem,ii)==true) {
+                        strcpy(configmythsoundsystem,fmod_system_view.fmod_outputdevices.at(ii).outputdevice_name.c_str());
+                        write_logfile(logfile,(char *) "Set fmod output device");
+                        write_logfile(logfile,(char *) configmythsoundsystem);
+                      }
                       // set sound out device
                     }
                     break;
@@ -9472,162 +9557,164 @@ void handlespeckeypress(int key,int x,int y) {
               }
               break;
       case 100:  // Left key
-              if ((vis_music_oversigt) && (!(ask_open_dir_or_play)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (music_key_selected>1) {
-                  music_key_selected--;
-                  music_select_iconnr--;
-                  musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view-1;
-                  if (musicoversigt.selected_icon_in_view<1) musicoversigt.selected_icon_in_view=1;
-                } else {
-                  if ((music_select_iconnr>0) && (_mangley>0)) {
-                      // _mangley-=MUSIC_CS;
-                      music_key_selected+=mnumbersoficonline-1;  // den viste på skærm af 1 til 20
-                      // musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view-7;
-                      music_select_iconnr--;                  	// den rigtige valgte af 1 til cd antal
-                      musicoversigt.onScroll(-11.25);
+              if (do_show_torrent==false) {
+                if ((vis_music_oversigt) && (!(ask_open_dir_or_play)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (music_key_selected>1) {
+                    music_key_selected--;
+                    music_select_iconnr--;
+                    musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view-1;
+                    if (musicoversigt.selected_icon_in_view<1) musicoversigt.selected_icon_in_view=1;
+                  } else {
+                    if ((music_select_iconnr>0) && (_mangley>0)) {
+                        // _mangley-=MUSIC_CS;
+                        music_key_selected+=mnumbersoficonline-1;  // den viste på skærm af 1 til 20
+                        // musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view-7;
+                        music_select_iconnr--;                  	// den rigtige valgte af 1 til cd antal
+                        musicoversigt.onScroll(-11.25);
+                    }
+                    musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view-1;
+                    if (musicoversigt.selected_icon_in_view<1) musicoversigt.selected_icon_in_view=1;
                   }
-                  musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view-1;
-                  if (musicoversigt.selected_icon_in_view<1) musicoversigt.selected_icon_in_view=1;
+                  // printf("music_select_iconnr=%d music_key_selected=%d selected_icon_in_view=%d \n",music_select_iconnr,music_key_selected,musicoversigt.selected_icon_in_view);
                 }
-                // printf("music_select_iconnr=%d music_key_selected=%d selected_icon_in_view=%d \n",music_select_iconnr,music_key_selected,musicoversigt.selected_icon_in_view);
-              }
 
 
-              if ((vis_spotify_oversigt) && (!(ask_open_dir_or_play_spotify)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (spotifyknapnr>1) {
-                  if (spotifyknapnr==1) {
+                if ((vis_spotify_oversigt) && (!(ask_open_dir_or_play_spotify)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (spotifyknapnr>1) {
+                    if (spotifyknapnr==1) {
+                      if (spotify_selected_startofset>0) {
+                        spotify_selected_startofset-=8;
+                        spotifyknapnr+=7;
+                      }
+                    }
+                    spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view-1;
+                    spotifyknapnr--;
+                    spotify_key_selected--;
+                    spotify_select_iconnr--;
+                  } else {
                     if (spotify_selected_startofset>0) {
                       spotify_selected_startofset-=8;
                       spotifyknapnr+=7;
+                      spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view-7;
                     }
                   }
                   spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view-1;
-                  spotifyknapnr--;
-                  spotify_key_selected--;
-                  spotify_select_iconnr--;
-                } else {
-                  if (spotify_selected_startofset>0) {
-                    spotify_selected_startofset-=8;
-                    spotifyknapnr+=7;
-                    spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view-7;
-                  }
+                  if (spotify_oversigt.selected_icon_in_view<=0) spotify_oversigt.selected_icon_in_view=1;
+                  // printf("selected_icon_in_view=%d\n",spotify_oversigt.selected_icon_in_view);
                 }
-                spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view-1;
-                if (spotify_oversigt.selected_icon_in_view<=0) spotify_oversigt.selected_icon_in_view=1;
-                // printf("selected_icon_in_view=%d\n",spotify_oversigt.selected_icon_in_view);
-              }
-              // tidal left
-              if ((vis_tidal_oversigt) && (!(ask_open_dir_or_play_tidal))) {
-                if (tidalknapnr>1) {
-                  if (tidalknapnr==1) {
+                // tidal left
+                if ((vis_tidal_oversigt) && (!(ask_open_dir_or_play_tidal))) {
+                  if (tidalknapnr>1) {
+                    if (tidalknapnr==1) {
+                      if (tidal_selected_startofset>0) {
+                        tidal_selected_startofset-=8;                                   // last line
+                        tidalknapnr+=8;
+                      }
+                    }
+                    tidalknapnr--;
+                    tidal_key_selected--;
+                    tidal_select_iconnr--;
+                  } else {
                     if (tidal_selected_startofset>0) {
-                      tidal_selected_startofset-=8;                                   // last line
+                      tidal_selected_startofset-=8;                                     // next line
                       tidalknapnr+=8;
+                    }                    
+                  }
+                  tidal_oversigt.selected_icon_in_view=tidal_oversigt.selected_icon_in_view-1;
+                  if (tidal_oversigt.selected_icon_in_view<=0) tidal_oversigt.selected_icon_in_view=1;
+                  // printf("selected_icon_in_view=%d\n",tidal_oversigt.selected_icon_in_view);
+                }
+
+                if ((vis_film_oversigt) && (film_oversigt.film_is_playing) && (aktiv_tv_oversigt.vis_tv_guide==false)) {
+                  // tilbage 10 sekunder
+                  film_oversigt.tilbage10sec();
+                  do_show_film_status_info=true;
+                  film_oversigt.film_fader=1.0f;
+                }
+
+                if ((vis_nyefilm_oversigt) && (film_oversigt.film_is_playing)) {
+                  film_oversigt.tilbage10sec();
+                  do_show_film_status_info=true;
+                  film_oversigt.film_fader=1.0f;
+                }
+
+
+                // film/movie left
+
+                if ((vis_film_oversigt) && (film_oversigt.film_is_playing==false) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (film_key_selected>1) {
+                    film_key_selected--;
+                    film_select_iconnr--;
+                  } else {
+                    if (film_select_iconnr>0) {
+                      // _fangley-=MOVIE_CS;
+                      film_key_selected+=fnumbersoficonline-1;	// den viste på skærm af 1 til 20
+                      film_select_iconnr--;			// den rigtige valgte af 1 til cd antal
+                      film_oversigt.onScroll(-11.25);
                     }
                   }
-                  tidalknapnr--;
-                  tidal_key_selected--;
-                  tidal_select_iconnr--;
-                } else {
-                  if (tidal_selected_startofset>0) {
-                    tidal_selected_startofset-=8;                                     // next line
-                    tidalknapnr+=8;
-                  }                    
+                  
+                  film_oversigt.selected_icon_in_view=film_oversigt.selected_icon_in_view-1;
+                  if (film_oversigt.selected_icon_in_view<=0) film_oversigt.selected_icon_in_view=1;
+                  // printf("selected_icon_in_view=%d\n",film_oversigt.selected_icon_in_view);
                 }
-                tidal_oversigt.selected_icon_in_view=tidal_oversigt.selected_icon_in_view-1;
-                if (tidal_oversigt.selected_icon_in_view<=0) tidal_oversigt.selected_icon_in_view=1;
-                // printf("selected_icon_in_view=%d\n",tidal_oversigt.selected_icon_in_view);
-              }
-
-              if ((vis_film_oversigt) && (film_oversigt.film_is_playing) && (aktiv_tv_oversigt.vis_tv_guide==false)) {
-                // tilbage 10 sekunder
-                film_oversigt.tilbage10sec();
-                do_show_film_status_info=true;
-                film_oversigt.film_fader=1.0f;
-              }
-
-              if ((vis_nyefilm_oversigt) && (film_oversigt.film_is_playing)) {
-                film_oversigt.tilbage10sec();
-                do_show_film_status_info=true;
-                film_oversigt.film_fader=1.0f;
-              }
 
 
-              // film/movie left
-
-              if ((vis_film_oversigt) && (film_oversigt.film_is_playing==false) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (film_key_selected>1) {
-                  film_key_selected--;
-                  film_select_iconnr--;
-                } else {
-                  if (film_select_iconnr>0) {
-                    // _fangley-=MOVIE_CS;
-                    film_key_selected+=fnumbersoficonline-1;	// den viste på skærm af 1 til 20
-                    film_select_iconnr--;			// den rigtige valgte af 1 til cd antal
-                    film_oversigt.onScroll(-11.25);
+                if ((vis_recorded_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (visvalgtnrtype==1) visvalgtnrtype=2;
+                  else if (visvalgtnrtype==2) visvalgtnrtype=1;
+                }
+                if ((vis_radio_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (radio_key_selected>1) {
+                    radio_key_selected--;
+                    radio_select_iconnr--;
+                    radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view-1;
+                  } else {
+                    if (radio_select_iconnr>0) {
+                      
+                      radio_key_selected+=rnumbersoficonline-1;	// den viste på skærm af 1 til 20
+                      radio_select_iconnr--;			// den rigtige valgte af 1 til cd antal
+                      radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view-7;
+                      radiooversigt.onScroll(-11.25);
+                    }
+                  }
+                  // printf("radio_select_iconnr=%d radio_key_selected=%d selected_icon_in_view=%d \n",radio_select_iconnr,radio_key_selected,radiooversigt.selected_icon_in_view);
+                }
+                // left key.
+                if ((vis_stream_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (stream_key_selected>1) {
+                    stream_key_selected--;
+                      stream_select_iconnr--;
+                  } else {
+                    if (stream_select_iconnr>0) {
+                      
+                      stream_key_selected+=snumbersoficonline-1;	// den viste på skærm af 1 til 20
+                        stream_select_iconnr--;			                // den rigtige valgte af 1 til cd antal
+                    }
+                  }
+                  if (stream_select_iconnr>0) stream_select_iconnr--;
+                  streamoversigt.selected_icon_in_view=streamoversigt.selected_icon_in_view-1;
+                  if (streamoversigt.selected_icon_in_view<=0) streamoversigt.selected_icon_in_view=1;
+                }
+                // left key
+                // if indside tv overoview
+                // normal tv overview select last channel
+                if (((vis_tv_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) || (aktiv_tv_oversigt.vis_tv_guide)) {
+                  // Normal view
+                  if (!(do_show_tvgraber)) {
+                    if ((tvvisvalgtnrtype==1) && (tvsubvalgtrecordnr>0)) {
+                      tvsubvalgtrecordnr--;
+                      // tvsubvalgtrecordnr=aktiv_tv_oversigt.findguidetvtidspunkt(tvvalgtrecordnr,aktiv_tv_oversigt.hentprgstartklint(tvvalgtrecordnr+1,tvsubvalgtrecordnr));
+                    }
                   }
                 }
-                
-                film_oversigt.selected_icon_in_view=film_oversigt.selected_icon_in_view-1;
-                if (film_oversigt.selected_icon_in_view<=0) film_oversigt.selected_icon_in_view=1;
-                // printf("selected_icon_in_view=%d\n",film_oversigt.selected_icon_in_view);
-              }
-
-
-              if ((vis_recorded_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (visvalgtnrtype==1) visvalgtnrtype=2;
-                else if (visvalgtnrtype==2) visvalgtnrtype=1;
-              }
-              if ((vis_radio_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (radio_key_selected>1) {
-                  radio_key_selected--;
-                  radio_select_iconnr--;
-                  radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view-1;
-                } else {
-                  if (radio_select_iconnr>0) {
-                    
-                    radio_key_selected+=rnumbersoficonline-1;	// den viste på skærm af 1 til 20
-                    radio_select_iconnr--;			// den rigtige valgte af 1 til cd antal
-                    radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view-7;
-                    radiooversigt.onScroll(-11.25);
-                  }
+                if (do_show_tvgraber) {
+                  aktiv_tv_oversigt.edit_mode = false;
+                  channel_list.channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=false;
+                  // first reset all other
+                  // for(int i=0;i<MAXCHANNEL_ANTAL-1;i++) channel_list[i].changeordernr=false;
+                  // channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=false;
                 }
-                // printf("radio_select_iconnr=%d radio_key_selected=%d selected_icon_in_view=%d \n",radio_select_iconnr,radio_key_selected,radiooversigt.selected_icon_in_view);
-              }
-              // left key.
-              if ((vis_stream_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (stream_key_selected>1) {
-                  stream_key_selected--;
-                    stream_select_iconnr--;
-                } else {
-                  if (stream_select_iconnr>0) {
-                    
-                    stream_key_selected+=snumbersoficonline-1;	// den viste på skærm af 1 til 20
-                      stream_select_iconnr--;			                // den rigtige valgte af 1 til cd antal
-                  }
-                }
-                if (stream_select_iconnr>0) stream_select_iconnr--;
-                streamoversigt.selected_icon_in_view=streamoversigt.selected_icon_in_view-1;
-                if (streamoversigt.selected_icon_in_view<=0) streamoversigt.selected_icon_in_view=1;
-              }
-              // left key
-              // if indside tv overoview
-              // normal tv overview select last channel
-              if (((vis_tv_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) || (aktiv_tv_oversigt.vis_tv_guide)) {
-                // Normal view
-                if (!(do_show_tvgraber)) {
-                  if ((tvvisvalgtnrtype==1) && (tvsubvalgtrecordnr>0)) {
-                    tvsubvalgtrecordnr--;
-                    // tvsubvalgtrecordnr=aktiv_tv_oversigt.findguidetvtidspunkt(tvvalgtrecordnr,aktiv_tv_oversigt.hentprgstartklint(tvvalgtrecordnr+1,tvsubvalgtrecordnr));
-                  }
-                }
-              }
-              if (do_show_tvgraber) {
-                aktiv_tv_oversigt.edit_mode = false;
-                channel_list.channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=false;
-                // first reset all other
-                // for(int i=0;i<MAXCHANNEL_ANTAL-1;i++) channel_list[i].changeordernr=false;
-                // channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=false;
               }
               /*
               if ((do_show_setup) && (do_show_tvgraber)) {
@@ -9636,79 +9723,102 @@ void handlespeckeypress(int key,int x,int y) {
               */
               break;  
       case 102: // Right key
-              if ((vis_music_oversigt) && (!(ask_open_dir_or_play)) && (music_select_iconnr<musicoversigt_antal) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if ((music_key_selected % (mnumbersoficonline*4)==0) || ((music_select_iconnr==((mnumbersoficonline*4)-1)) && (music_key_selected % mnumbersoficonline==0))) {
-                  // _spangley+=MUSIC_CS;
-                  music_key_selected-=mnumbersoficonline;			// den viste på skærm af 1 til 20
-                  musicoversigt.onScroll(+11.25);
-                  musicoversigt.selected_icon_in_view=40-7;
-                  music_select_iconnr++;	                 		// den rigtige valgte af 1 til cd antal
-                  musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view+1;
-                } else {
-                  music_select_iconnr++;			                // den rigtige valgte af 1 til cd antal
-                  musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view+1;
+              if (do_show_torrent==false) {
+                if ((vis_music_oversigt) && (!(ask_open_dir_or_play)) && (music_select_iconnr<musicoversigt_antal) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if ((music_key_selected % (mnumbersoficonline*4)==0) || ((music_select_iconnr==((mnumbersoficonline*4)-1)) && (music_key_selected % mnumbersoficonline==0))) {
+                    // _spangley+=MUSIC_CS;
+                    music_key_selected-=mnumbersoficonline;			// den viste på skærm af 1 til 20
+                    musicoversigt.onScroll(+11.25);
+                    musicoversigt.selected_icon_in_view=40-7;
+                    music_select_iconnr++;	                 		// den rigtige valgte af 1 til cd antal
+                    musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view+1;
+                  } else {
+                    music_select_iconnr++;			                // den rigtige valgte af 1 til cd antal
+                    musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view+1;
+                  }
+                  music_key_selected++;
                 }
-                music_key_selected++;
-              }
 
-              if ((vis_spotify_oversigt) && (!(ask_open_dir_or_play_spotify)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (do_show_spotify_search_oversigt==false) {
-                  if ((spotifyknapnr+spotify_selected_startofset)<spotify_oversigt.antal_spotify_streams()+1) {
-                    if (spotifyknapnr+1>40) {
+                if ((vis_spotify_oversigt) && (!(ask_open_dir_or_play_spotify)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (do_show_spotify_search_oversigt==false) {
+                    if ((spotifyknapnr+spotify_selected_startofset)<spotify_oversigt.antal_spotify_streams()+1) {
+                      if (spotifyknapnr+1>40) {
 
-                      if (spotify_oversigt.selected_icon_in_view==40) {
-                        spotify_oversigt.onScroll(+11.25);
-                        spotify_oversigt.selected_icon_in_view=40-7;
+                        if (spotify_oversigt.selected_icon_in_view==40) {
+                          spotify_oversigt.onScroll(+11.25);
+                          spotify_oversigt.selected_icon_in_view=40-7;
+                        }
+
+                        spotify_selected_startofset+=8;
+                        spotifyknapnr-=(spotify_selected_startofset-1);
+                      } else {
+                        spotifyknapnr++;
+                        spotify_key_selected++;
+                        spotify_select_iconnr++;
+                        spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view+1;
                       }
-
-                      spotify_selected_startofset+=8;
-                      spotifyknapnr-=(spotify_selected_startofset-1);
-                    } else {
-                      spotifyknapnr++;
-                      spotify_key_selected++;
-                      spotify_select_iconnr++;
-                      spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view+1;
+                    }
+                  }
+                  // spotify online search
+                  // key right
+                  if (do_show_spotify_search_oversigt) {
+                    if ((spotifyknapnr+spotify_selected_startofset)<spotify_oversigt.antal_spotify_streams()+1) {
+                      if (spotifyknapnr+1>32) {
+                        spotify_selected_startofset+=8;
+                        spotifyknapnr-=(spotify_selected_startofset-1);
+                      } else {
+                        spotifyknapnr++;
+                        spotify_key_selected++;
+                        spotify_select_iconnr++;
+                        spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view+1;
+                      }
                     }
                   }
                 }
-                // spotify online search
-                // key right
-                if (do_show_spotify_search_oversigt) {
-                  if ((spotifyknapnr+spotify_selected_startofset)<spotify_oversigt.antal_spotify_streams()+1) {
-                    if (spotifyknapnr+1>32) {
-                      spotify_selected_startofset+=8;
-                      spotifyknapnr-=(spotify_selected_startofset-1);
-                    } else {
-                      spotifyknapnr++;
-                      spotify_key_selected++;
-                      spotify_select_iconnr++;
-                      spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view+1;
+
+                if ((vis_tidal_oversigt) && (!(ask_open_dir_or_play_tidal)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (do_show_tidal_search_oversigt==false) {
+                    if ((tidalknapnr+tidal_selected_startofset)<tidal_oversigt.streamantal()) {
+                      /*
+                      if (tidal_select_iconnr+1>40) {
+                        tidal_selected_startofset+=8;                                   // last line
+                        tidalknapnr+=1;
+                        // tidalknapnr-=(tidal_selected_startofset-1);
+                      } else {
+                        tidalknapnr++;
+                        tidal_key_selected++;
+                        tidal_select_iconnr++;
+                      }
+                      */
+
+                      // scroll view if needed
+                      if (tidal_oversigt.selected_icon_in_view==40) {
+                        tidal_oversigt.onScroll(+11.25);
+                        tidal_oversigt.selected_icon_in_view=40-7;
+                        tidal_selected_startofset+=8;                                   // last line
+                        tidalknapnr+=1;
+                      } else {
+                        tidalknapnr++;
+                        tidal_key_selected++;
+                        tidal_select_iconnr++;
+                        tidal_oversigt.selected_icon_in_view=tidal_oversigt.selected_icon_in_view+1;
+                      }
                     }
                   }
                 }
-              }
 
-              if ((vis_tidal_oversigt) && (!(ask_open_dir_or_play_tidal)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (do_show_tidal_search_oversigt==false) {
-                  if ((tidalknapnr+tidal_selected_startofset)<tidal_oversigt.streamantal()) {
-                    /*
-                    if (tidal_select_iconnr+1>40) {
-                      tidal_selected_startofset+=8;                                   // last line
-                      tidalknapnr+=1;
-                      // tidalknapnr-=(tidal_selected_startofset-1);
-                    } else {
-                      tidalknapnr++;
-                      tidal_key_selected++;
-                      tidal_select_iconnr++;
-                    }
-                    */
 
-                    // scroll view if needed
-                    if (tidal_oversigt.selected_icon_in_view==40) {
-                      tidal_oversigt.onScroll(+11.25);
-                      tidal_oversigt.selected_icon_in_view=40-7;
-                      tidal_selected_startofset+=8;                                   // last line
-                      tidalknapnr+=1;
+                if (do_show_tidal_search_oversigt) {
+                  if ((tidalknapnr+tidal_selected_startofset)<tidal_oversigt.streamantal()+1) {
+                    if (tidalknapnr+1>32) {
+                      tidal_selected_startofset+=8;
+                      tidalknapnr-=(tidal_selected_startofset-1);
+                      if (tidal_oversigt.selected_icon_in_view==32) {
+                        tidal_oversigt.onScroll(+11.25);
+                        // tidal_oversigt.selected_icon_in_view=32-7;
+                        tidal_selected_startofset+=8;                                   // last line
+                        tidalknapnr+=1;
+                      }
                     } else {
                       tidalknapnr++;
                       tidal_key_selected++;
@@ -9717,156 +9827,134 @@ void handlespeckeypress(int key,int x,int y) {
                     }
                   }
                 }
-              }
+              
+                if ((vis_film_oversigt) && (film_oversigt.film_is_playing) && (aktiv_tv_oversigt.vis_tv_guide==false)) {
+                  // frem 10 sekunder
+                  film_oversigt.frem10sec();
+                  do_show_film_status_info=true;
+                  film_oversigt.film_fader=1.0f;
+                }
+
+                if ((vis_nyefilm_oversigt) && (film_oversigt.film_is_playing)) {
+                  film_oversigt.frem10sec();
+                  do_show_film_status_info=true;
+                  film_oversigt.film_fader=1.0f;
+                }
 
 
-              if (do_show_tidal_search_oversigt) {
-                if ((tidalknapnr+tidal_selected_startofset)<tidal_oversigt.streamantal()+1) {
-                  if (tidalknapnr+1>32) {
-                    tidal_selected_startofset+=8;
-                    tidalknapnr-=(tidal_selected_startofset-1);
-                    if (tidal_oversigt.selected_icon_in_view==32) {
-                      tidal_oversigt.onScroll(+11.25);
-                      // tidal_oversigt.selected_icon_in_view=32-7;
-                      tidal_selected_startofset+=8;                                   // last line
-                      tidalknapnr+=1;
+                if ((vis_film_oversigt) && (film_oversigt.film_is_playing==false) && (aktiv_tv_oversigt.vis_tv_guide==false) && ((int unsigned) (film_select_iconnr+1)<film_oversigt.filmoversigt.size()-1) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if ((film_key_selected % (mnumbersoficonline*4)==0) || ((film_select_iconnr==14) && (film_key_selected % mnumbersoficonline==0))) {
+                    int aaaa=film_oversigt.filmoversigt.size();
+                    // _fangley+=MOVIE_CS;
+                    film_key_selected-=mnumbersoficonline;	// den viste på skærm af 1 til 20
+                    film_select_iconnr++;			              // den rigtige valgte af 1 til film antal
+                  } else {
+                    film_select_iconnr++;			              // den rigtige valgte af 1 til film antal
+                  }
+                  film_key_selected++;
+                  film_oversigt.selected_icon_in_view=film_oversigt.selected_icon_in_view+1;
+                  if (film_oversigt.selected_icon_in_view>=40) {
+                    film_oversigt.onScroll(+11.25);
+                  }
+                }
+
+
+                if ((vis_recorded_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (visvalgtnrtype==1) visvalgtnrtype=2;
+                  else if (visvalgtnrtype==2) visvalgtnrtype=1;
+                }
+
+
+                // radio
+                // key right              
+                if ((vis_radio_oversigt)  && (radio_select_iconnr<radiooversigt.radioantal()) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if ((radio_key_selected % (rnumbersoficonline*3)==0) || ((radio_select_iconnr==19) && (radio_key_selected % rnumbersoficonline==0))) {
+                    
+                    radio_key_selected-=rnumbersoficonline;	// den viste på skærm af 1 til 20
+                    radio_select_iconnr++;			// den rigtige valgte af 1 til cd antal
+                  } else {
+                    radio_select_iconnr++;			// den rigtige valgte af 1 til cd antal
+                  }
+                  if (radiooversigt.selected_icon_in_view>=40) {
+                    radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view+1;
+                    radiooversigt.onScroll(+11.25);
+                  } else {
+                    radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view+1;
+                  }
+                  radio_key_selected++;
+                }
+                
+                // Podcast
+                // key right
+                if (vis_stream_oversigt) {
+                  // normal
+                  if (rss_search_podcast_string=="") {
+                    if ((stream_select_iconnr<streamoversigt.antalstreams()) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                      // er vi på første skærm ingen scroll
+                      // så scroll
+                      if ((stream_key_selected % (snumbersoficonline*5)==0) || ((stream_select_iconnr==19) && (stream_key_selected % snumbersoficonline==0))) {
+                        // ikke max
+                        if ((stream_select_iconnr+1)<streamoversigt.antal_rss_streams()) {
+                          
+                          stream_key_selected-=snumbersoficonline;	// den viste på skærm af 1 til 20
+                          stream_select_iconnr++;			// den rigtige valgte af 1 til stream antal
+                          streamoversigt.onScroll(+11.25);
+                        }
+                      } else {
+                        int ant=streamoversigt.antal_rss_streams();
+                        int ant2=streamoversigt.antalstreams();
+                        if (stream_select_iconnr+1<ant2) {
+                          stream_select_iconnr++;			// den rigtige valgte af 1 til cd antal
+                          stream_key_selected++;
+                        }
+                      }
+                      streamoversigt.selected_icon_in_view=streamoversigt.selected_icon_in_view+1;
+                      // printf("stream_select_iconnr=%d stream_key_selected=%d selected_icon_in_view=%d \n",stream_select_iconnr,stream_key_selected,streamoversigt.selected_icon_in_view);
+
                     }
                   } else {
-                    tidalknapnr++;
-                    tidal_key_selected++;
-                    tidal_select_iconnr++;
-                    tidal_oversigt.selected_icon_in_view=tidal_oversigt.selected_icon_in_view+1;
-                  }
-                }
-              }
-            
-              if ((vis_film_oversigt) && (film_oversigt.film_is_playing) && (aktiv_tv_oversigt.vis_tv_guide==false)) {
-                // frem 10 sekunder
-                film_oversigt.frem10sec();
-                do_show_film_status_info=true;
-                film_oversigt.film_fader=1.0f;
-              }
-
-              if ((vis_nyefilm_oversigt) && (film_oversigt.film_is_playing)) {
-                film_oversigt.frem10sec();
-                do_show_film_status_info=true;
-                film_oversigt.film_fader=1.0f;
-              }
-
-
-              if ((vis_film_oversigt) && (film_oversigt.film_is_playing==false) && (aktiv_tv_oversigt.vis_tv_guide==false) && ((int unsigned) (film_select_iconnr+1)<film_oversigt.filmoversigt.size()-1) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if ((film_key_selected % (mnumbersoficonline*4)==0) || ((film_select_iconnr==14) && (film_key_selected % mnumbersoficonline==0))) {
-                  int aaaa=film_oversigt.filmoversigt.size();
-                  // _fangley+=MOVIE_CS;
-                  film_key_selected-=mnumbersoficonline;	// den viste på skærm af 1 til 20
-                  film_select_iconnr++;			              // den rigtige valgte af 1 til film antal
-                } else {
-                  film_select_iconnr++;			              // den rigtige valgte af 1 til film antal
-                }
-                film_key_selected++;
-                film_oversigt.selected_icon_in_view=film_oversigt.selected_icon_in_view+1;
-                if (film_oversigt.selected_icon_in_view>=40) {
-                  film_oversigt.onScroll(+11.25);
-                }
-              }
-
-
-              if ((vis_recorded_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (visvalgtnrtype==1) visvalgtnrtype=2;
-                else if (visvalgtnrtype==2) visvalgtnrtype=1;
-              }
-
-
-              // radio
-              // key right              
-              if ((vis_radio_oversigt)  && (radio_select_iconnr<radiooversigt.radioantal()) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if ((radio_key_selected % (rnumbersoficonline*3)==0) || ((radio_select_iconnr==19) && (radio_key_selected % rnumbersoficonline==0))) {
-                  
-                  radio_key_selected-=rnumbersoficonline;	// den viste på skærm af 1 til 20
-                  radio_select_iconnr++;			// den rigtige valgte af 1 til cd antal
-                } else {
-                  radio_select_iconnr++;			// den rigtige valgte af 1 til cd antal
-                }
-                if (radiooversigt.selected_icon_in_view>=40) {
-                  radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view+1;
-                  radiooversigt.onScroll(+11.25);
-                } else {
-                  radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view+1;
-                }
-                radio_key_selected++;
-              }
-              
-              // Podcast
-              // key right
-              if (vis_stream_oversigt) {
-                // normal
-                if (rss_search_podcast_string=="") {
-                  if ((stream_select_iconnr<streamoversigt.antalstreams()) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                    // er vi på første skærm ingen scroll
-                    // så scroll
-                    if ((stream_key_selected % (snumbersoficonline*5)==0) || ((stream_select_iconnr==19) && (stream_key_selected % snumbersoficonline==0))) {
-                      // ikke max
-                      if ((stream_select_iconnr+1)<streamoversigt.antal_rss_streams()) {
-                        
-                        stream_key_selected-=snumbersoficonline;	// den viste på skærm af 1 til 20
-                        stream_select_iconnr++;			// den rigtige valgte af 1 til stream antal
-                        streamoversigt.onScroll(+11.25);
-                      }
-                    } else {
-                      int ant=streamoversigt.antal_rss_streams();
-                      int ant2=streamoversigt.antalstreams();
-                      if (stream_select_iconnr+1<ant2) {
-                        stream_select_iconnr++;			// den rigtige valgte af 1 til cd antal
-                        stream_key_selected++;
-                      }
-                    }
-                    streamoversigt.selected_icon_in_view=streamoversigt.selected_icon_in_view+1;
-                    // printf("stream_select_iconnr=%d stream_key_selected=%d selected_icon_in_view=%d \n",stream_select_iconnr,stream_key_selected,streamoversigt.selected_icon_in_view);
-
-                  }
-                } else {
-                  // search podcast list
-                  if ((stream_select_iconnr<streamoversigt.FeedCatalog_search_antalstreams()) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                    // er vi på første skærm ingen scroll
-                    // så scroll
-                    if ((stream_key_selected % (snumbersoficonline*5)==0) || ((stream_select_iconnr==19) && (stream_key_selected % snumbersoficonline==0))) {
-                      // ikke max
-                      if ((stream_select_iconnr+1)<streamoversigt.FeedCatalog_search_antalstreams()) {
-                        
-                        stream_key_selected-=snumbersoficonline;	// den viste på skærm af 1 til 20
-                        stream_select_iconnr++;			// den rigtige valgte af 1 til stream antal
-                      }
-                    } else {
-                      int ant=streamoversigt.FeedCatalog_search_antalstreams();
-                      if (stream_select_iconnr+1<ant) {
-                        stream_select_iconnr++;			// den rigtige valgte af 1 til cd antal
-                        stream_key_selected++;
+                    // search podcast list
+                    if ((stream_select_iconnr<streamoversigt.FeedCatalog_search_antalstreams()) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                      // er vi på første skærm ingen scroll
+                      // så scroll
+                      if ((stream_key_selected % (snumbersoficonline*5)==0) || ((stream_select_iconnr==19) && (stream_key_selected % snumbersoficonline==0))) {
+                        // ikke max
+                        if ((stream_select_iconnr+1)<streamoversigt.FeedCatalog_search_antalstreams()) {
+                          
+                          stream_key_selected-=snumbersoficonline;	// den viste på skærm af 1 til 20
+                          stream_select_iconnr++;			// den rigtige valgte af 1 til stream antal
+                        }
+                      } else {
+                        int ant=streamoversigt.FeedCatalog_search_antalstreams();
+                        if (stream_select_iconnr+1<ant) {
+                          stream_select_iconnr++;			// den rigtige valgte af 1 til cd antal
+                          stream_key_selected++;
+                        }
                       }
                     }
                   }
                 }
-              }
 
-              if ((vis_tv_oversigt) || (aktiv_tv_oversigt.vis_tv_guide)) {
-                // Normal view
-                if (!(do_show_tvgraber)) {
-                  if ((tvvisvalgtnrtype==1) && (tvsubvalgtrecordnr<aktiv_tv_oversigt.tvkanaler[tvvalgtrecordnr].programs.size())) {
-                    // tvvalgtrecordnr++;
-                    tvsubvalgtrecordnr++;
-                    
-                    // tvsubvalgtrecordnr=aktiv_tv_oversigt.findguidetvtidspunkt(tvvalgtrecordnr,aktiv_tv_oversigt.hentprgstartklint(tvvalgtrecordnr+1,tvsubvalgtrecordnr));
+                if ((vis_tv_oversigt) || (aktiv_tv_oversigt.vis_tv_guide)) {
+                  // Normal view
+                  if (!(do_show_tvgraber)) {
+                    if ((tvvisvalgtnrtype==1) && (tvsubvalgtrecordnr<aktiv_tv_oversigt.tvkanaler[tvvalgtrecordnr].programs.size())) {
+                      // tvvalgtrecordnr++;
+                      tvsubvalgtrecordnr++;
+                      
+                      // tvsubvalgtrecordnr=aktiv_tv_oversigt.findguidetvtidspunkt(tvvalgtrecordnr,aktiv_tv_oversigt.hentprgstartklint(tvvalgtrecordnr+1,tvsubvalgtrecordnr));
+                    }
+                    // Show tv graber setup vibreak;ew over tv_oversigt
                   }
-                  // Show tv graber setup vibreak;ew over tv_oversigt
+                }
+                if (do_show_tvgraber) {
+                  aktiv_tv_oversigt.edit_mode = true;
+                  channel_list.channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=true;
+                  // first reset all other
+                  // for(int i=0;i<MAXCHANNEL_ANTAL-1;i++) channel_list[i].changeordernr=false;
+                  // channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=false;
                 }
               }
-              if (do_show_tvgraber) {
-                aktiv_tv_oversigt.edit_mode = true;
-                channel_list.channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=true;
-                // first reset all other
-                // for(int i=0;i<MAXCHANNEL_ANTAL-1;i++) channel_list[i].changeordernr=false;
-                // channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=false;
-              }
-
               break;
       case 103: // key down
               if (do_show_torrent==false) {
@@ -9894,252 +9982,251 @@ void handlespeckeypress(int key,int x,int y) {
                   } else {
                     musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view+8;
                   }
-                }
-              }
-
-              if ((vis_spotify_oversigt) && (!(ask_open_dir_or_play_spotify)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                // select device to play on
-                if (do_select_device_to_play) {
-                  // select play device
-                  spotify_oversigt.select_device_to_play();
-                  // if ((spotify_oversigt.active_spotify_device!=-1) && (spotify_oversigt.active_spotify_device<9)) {
-                  // if (strcmp(spotify_oversigt.get_device_name(spotify_oversigt.active_spotify_device+1),"")!=0) {
-                  // if (spotify_oversigt.active_spotify_device<9) spotify_oversigt.active_spotify_device+=1;
-                  // }
-                } else {
-                  // move coursor
-                  if ((spotifyknapnr+spotify_selected_startofset+snumbersoficonline)<spotify_oversigt.antal_spotify_streams()+1) {
-                    if ((((spotifyknapnr+snumbersoficonline)>40) && (do_show_spotify_search_oversigt==false)) || (((spotifyknapnr+snumbersoficonline)>32) && (do_show_spotify_search_oversigt==true))) {
-                      if ((spotifyknapnr+snumbersoficonline)<spotify_oversigt.antal_spotify_streams()) {
-                        spotify_selected_startofset+=8;
-                      } else {
-                        if ((spotifyknapnr-1)<spotify_oversigt.antal_spotify_streams()) {
-                          spotifyknapnr++;
-                          spotify_key_selected+=1;
-                          spotify_select_iconnr+=1;
-                        }
-                      }
-                    } else {
-                      spotifyknapnr+=snumbersoficonline;
-                      spotify_key_selected+=snumbersoficonline;
-                      spotify_select_iconnr+=snumbersoficonline;
-                    }
-                  }
-                  if (spotify_oversigt.selected_icon_in_view+8>40) {
-                    spotify_oversigt.onScroll(+11.25);
-                    // spotify_selected_startofset+=8;
+                }              
+                if ((vis_spotify_oversigt) && (!(ask_open_dir_or_play_spotify)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  // select device to play on
+                  if (do_select_device_to_play) {
+                    // select play device
+                    spotify_oversigt.select_device_to_play();
+                    // if ((spotify_oversigt.active_spotify_device!=-1) && (spotify_oversigt.active_spotify_device<9)) {
+                    // if (strcmp(spotify_oversigt.get_device_name(spotify_oversigt.active_spotify_device+1),"")!=0) {
+                    // if (spotify_oversigt.active_spotify_device<9) spotify_oversigt.active_spotify_device+=1;
+                    // }
                   } else {
-                    spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view+8;
-                  }
-                }
-              }
-
-
-              if ((vis_tidal_oversigt) && (!(ask_open_dir_or_play_tidal)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                // select device to play on
-                if (do_select_device_to_play) {
-                  // select play device
-                  if ((tidal_oversigt.active_tidal_device!=-1) && (tidal_oversigt.active_tidal_device<9)) {
-                    if (strcmp(tidal_oversigt.get_device_name(tidal_oversigt.active_tidal_device+1),"")!=0) {
-                      if (tidal_oversigt.active_tidal_device<9) tidal_oversigt.active_tidal_device+=1;
+                    // move coursor
+                    if ((spotifyknapnr+spotify_selected_startofset+snumbersoficonline)<spotify_oversigt.antal_spotify_streams()+1) {
+                      if ((((spotifyknapnr+snumbersoficonline)>40) && (do_show_spotify_search_oversigt==false)) || (((spotifyknapnr+snumbersoficonline)>32) && (do_show_spotify_search_oversigt==true))) {
+                        if ((spotifyknapnr+snumbersoficonline)<spotify_oversigt.antal_spotify_streams()) {
+                          spotify_selected_startofset+=8;
+                        } else {
+                          if ((spotifyknapnr-1)<spotify_oversigt.antal_spotify_streams()) {
+                            spotifyknapnr++;
+                            spotify_key_selected+=1;
+                            spotify_select_iconnr+=1;
+                          }
+                        }
+                      } else {
+                        spotifyknapnr+=snumbersoficonline;
+                        spotify_key_selected+=snumbersoficonline;
+                        spotify_select_iconnr+=snumbersoficonline;
+                      }
+                    }
+                    if (spotify_oversigt.selected_icon_in_view+8>40) {
+                      spotify_oversigt.onScroll(+11.25);
+                      // spotify_selected_startofset+=8;
+                    } else {
+                      spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view+8;
                     }
                   }
-                } else {
-                  // move coursor
-                  if ((tidalknapnr+tidal_selected_startofset+tnumbersoficonline)<tidal_oversigt.streamantal()+1) {
-                    /*
-                    if ((((tidalknapnr+tnumbersoficonline)>40) && (do_show_tidal_search_oversigt==false)) || (((tidalknapnr+tnumbersoficonline)>32) && (do_show_tidal_search_oversigt==true))) {
-                      if ((tidalknapnr+tnumbersoficonline)<tidal_oversigt.streamantal()) {
-                        tidal_selected_startofset+=8;
-                      } else {
-                        if ((tidalknapnr-1)<tidal_oversigt.streamantal()) {
-                          tidalknapnr++;
-                          tidal_key_selected+=1;
-                          tidal_select_iconnr+=1;
-                        }
+                }
+
+
+                if ((vis_tidal_oversigt) && (!(ask_open_dir_or_play_tidal)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  // select device to play on
+                  if (do_select_device_to_play) {
+                    // select play device
+                    if ((tidal_oversigt.active_tidal_device!=-1) && (tidal_oversigt.active_tidal_device<9)) {
+                      if (strcmp(tidal_oversigt.get_device_name(tidal_oversigt.active_tidal_device+1),"")!=0) {
+                        if (tidal_oversigt.active_tidal_device<9) tidal_oversigt.active_tidal_device+=1;
                       }
-                    } else {
+                    }
+                  } else {
+                    // move coursor
+                    if ((tidalknapnr+tidal_selected_startofset+tnumbersoficonline)<tidal_oversigt.streamantal()+1) {
+                      /*
+                      if ((((tidalknapnr+tnumbersoficonline)>40) && (do_show_tidal_search_oversigt==false)) || (((tidalknapnr+tnumbersoficonline)>32) && (do_show_tidal_search_oversigt==true))) {
+                        if ((tidalknapnr+tnumbersoficonline)<tidal_oversigt.streamantal()) {
+                          tidal_selected_startofset+=8;
+                        } else {
+                          if ((tidalknapnr-1)<tidal_oversigt.streamantal()) {
+                            tidalknapnr++;
+                            tidal_key_selected+=1;
+                            tidal_select_iconnr+=1;
+                          }
+                        }
+                      } else {
+                        tidalknapnr+=tnumbersoficonline;
+                        tidal_key_selected+=tnumbersoficonline;
+                        tidal_select_iconnr+=tnumbersoficonline;
+
+                      }
+                        */                      
+                      // scroll view if needed
                       tidalknapnr+=tnumbersoficonline;
                       tidal_key_selected+=tnumbersoficonline;
                       tidal_select_iconnr+=tnumbersoficonline;
 
-                    }
-                      */                      
-                    // scroll view if needed
-                    tidalknapnr+=tnumbersoficonline;
-                    tidal_key_selected+=tnumbersoficonline;
-                    tidal_select_iconnr+=tnumbersoficonline;
-
-                    if (tidal_oversigt.selected_icon_in_view+8>40) {
-                      tidal_oversigt.onScroll(+11.25);
-                      // tidal_selected_startofset+=8;
-                    } else {
-                      tidal_oversigt.selected_icon_in_view=tidal_oversigt.selected_icon_in_view+8;
+                      if (tidal_oversigt.selected_icon_in_view+8>40) {
+                        tidal_oversigt.onScroll(+11.25);
+                        // tidal_selected_startofset+=8;
+                      } else {
+                        tidal_oversigt.selected_icon_in_view=tidal_oversigt.selected_icon_in_view+8;
+                      }
                     }
                   }
                 }
-              }
-              // movie
-              // key down
-              if ((vis_film_oversigt) && (film_oversigt.film_is_playing==false) && (aktiv_tv_oversigt.vis_tv_guide==false) && (film_oversigt.editmode==false) && ((int) (film_select_iconnr+fnumbersoficonline)<(int) film_oversigt.filmoversigt.size()-1)  && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (film_key_selected>=18) {
-                  // _fangley+=MOVIE_CS;
-                  film_select_iconnr+=fnumbersoficonline;
-                } else {
-                  film_key_selected+=fnumbersoficonline;
-                  film_select_iconnr+=fnumbersoficonline;
+                // movie
+                // key down
+                if ((vis_film_oversigt) && (film_oversigt.film_is_playing==false) && (aktiv_tv_oversigt.vis_tv_guide==false) && (film_oversigt.editmode==false) && ((int) (film_select_iconnr+fnumbersoficonline)<(int) film_oversigt.filmoversigt.size()-1)  && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (film_key_selected>=18) {
+                    // _fangley+=MOVIE_CS;
+                    film_select_iconnr+=fnumbersoficonline;
+                  } else {
+                    film_key_selected+=fnumbersoficonline;
+                    film_select_iconnr+=fnumbersoficonline;
+                  }
+                  film_oversigt.selected_icon_in_view=film_oversigt.selected_icon_in_view+8;
+                  if (film_oversigt.selected_icon_in_view>32) {
+                    film_oversigt.onScroll(+15.25);
+                  }
                 }
-                film_oversigt.selected_icon_in_view=film_oversigt.selected_icon_in_view+8;
-                if (film_oversigt.selected_icon_in_view>32) {
-                  film_oversigt.onScroll(+15.25);
+
+                if ((vis_film_oversigt) && (film_oversigt.film_is_playing) && (aktiv_tv_oversigt.vis_tv_guide==false)) {
+                  // tilbage 60 sekunder
+                  film_oversigt.tilbage60sec();
+                  do_show_film_status_info=true;
+                  film_oversigt.film_fader=1.0f;
                 }
-              }
 
-              if ((vis_film_oversigt) && (film_oversigt.film_is_playing) && (aktiv_tv_oversigt.vis_tv_guide==false)) {
-                // tilbage 60 sekunder
-                film_oversigt.tilbage60sec();
-                do_show_film_status_info=true;
-                film_oversigt.film_fader=1.0f;
-              }
-
-              if ((vis_nyefilm_oversigt) && (film_oversigt.film_is_playing)) {
-                film_oversigt.tilbage60sec();
-                do_show_film_status_info=true;
-                film_oversigt.film_fader=1.0f;
-              }
-
-              // radio
-              // key down
-              if ((vis_radio_oversigt) && (show_radio_options==false) && ((radio_select_iconnr+rnumbersoficonline)<radiooversigt.radioantal()-1)  && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (radio_key_selected>=20) {
-                  
-                  radio_select_iconnr+=rnumbersoficonline;
-                } else {
-                  radio_key_selected+=rnumbersoficonline;
-                  radio_select_iconnr+=rnumbersoficonline;
+                if ((vis_nyefilm_oversigt) && (film_oversigt.film_is_playing)) {
+                  film_oversigt.tilbage60sec();
+                  do_show_film_status_info=true;
+                  film_oversigt.film_fader=1.0f;
                 }
-                radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view+8;
-                if (radiooversigt.selected_icon_in_view>40-(1*8)) {
-                  radiooversigt.onScroll(+11.25);
-                }
-              }
 
-              if (film_oversigt.editmode) {
-                do_show_film_edit_select_linie++;               // editor add new lines if needed
-              }
-              
-              if (vis_stream_oversigt) {
-                if ((streamoversigt.selected_icon_in_view+8)<=streamoversigt.streamantal()) {
-                  streamoversigt.selected_icon_in_view=streamoversigt.selected_icon_in_view+8;
+                // radio
+                // key down
+                if ((vis_radio_oversigt) && (show_radio_options==false) && ((radio_select_iconnr+rnumbersoficonline)<radiooversigt.radioantal()-1)  && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (radio_key_selected>=20) {
+                    
+                    radio_select_iconnr+=rnumbersoficonline;
+                  } else {
+                    radio_key_selected+=rnumbersoficonline;
+                    radio_select_iconnr+=rnumbersoficonline;
+                  }
+                  radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view+8;
+                  if (radiooversigt.selected_icon_in_view>40-(1*8)) {
+                    radiooversigt.onScroll(+11.25);
+                  }
+                }
+
+                if (film_oversigt.editmode) {
+                  do_show_film_edit_select_linie++;               // editor add new lines if needed
                 }
                 
-                if (streamoversigt.selected_icon_in_view>40-(1*8)) {
-                  streamoversigt.onScroll(+11.25);
-                }
-              }
-
-              // key down
-              if ((vis_recorded_oversigt)  && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (visvalgtnrtype==1) {
-                  if ((int) valgtrecordnr<(int) recorded_oversigt.top_antal()) {
-                    valgtrecordnr++;
-                    subvalgtrecordnr=0;
+                if (vis_stream_oversigt) {
+                  if ((streamoversigt.selected_icon_in_view+8)<=streamoversigt.streamantal()) {
+                    streamoversigt.selected_icon_in_view=streamoversigt.selected_icon_in_view+8;
                   }
-                } else if (visvalgtnrtype==2) {
-                  if ((int) subvalgtrecordnr<(int) recorded_oversigt.programs_type_antal(valgtrecordnr)-1) {
-                    subvalgtrecordnr++;
+                  
+                  if (streamoversigt.selected_icon_in_view>40-(1*8)) {
+                    streamoversigt.onScroll(+11.25);
                   }
                 }
-                reset_recorded_texture = true;                                //
-              }
 
-              if ((vis_tv_oversigt) || (aktiv_tv_oversigt.vis_tv_guide)) {
-                tvvalgtrecordnr++;
-              }
-
-              if (do_show_tvgraber) {
-                if (aktiv_tv_oversigt.edit_mode == true) {
-                  if (do_show_setup_select_linie+tvchannel_startofset < channel_list.channel_list.size()) {
-                    int i = 0;
-                    bool fundet=false;                    
-                    while ((!fundet) && (i<channel_list.channel_list.size())) {
-                      if (channel_list.channel_list[i].changeordernr==true) {
-                        fundet=true;
-                      } else i++;
+                // key down
+                if ((vis_recorded_oversigt)  && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (visvalgtnrtype==1) {
+                    if ((int) valgtrecordnr<(int) recorded_oversigt.top_antal()) {
+                      valgtrecordnr++;
+                      subvalgtrecordnr=0;
                     }
-                    if (fundet) {
-                      std::swap(channel_list.channel_list[i] , channel_list.channel_list[i+1]);
+                  } else if (visvalgtnrtype==2) {
+                    if ((int) subvalgtrecordnr<(int) recorded_oversigt.programs_type_antal(valgtrecordnr)-1) {
+                      subvalgtrecordnr++;
                     }
-                    do_show_setup_select_linie++;
-                    // if (channel_list.channel_list[(do_show_setup_select_linie)+tvchannel_startofset].changeordernr) {
-                    std::cout << "here" << std::endl;
-                    //std::swap(channel_list.channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset] , channel_list.channel_list[(do_show_setup_select_linie)+tvchannel_startofset]);
-                    // }
-                    // do_show_setup_select_linie++;
                   }
-                } else {
-                  if (do_show_setup_select_linie+tvchannel_startofset < channel_list.channel_list.size()) do_show_setup_select_linie++;
+                  reset_recorded_texture = true;                                //
                 }
-              }
 
-
-              if (do_show_setup_backend) {
-                if (do_show_setup_select_linie<7) do_show_setup_select_linie++;
-              }
-
-              // tidal setup menu
-              if (do_show_setup_tidal) {
-                if (do_show_setup_select_linie<2) do_show_setup_select_linie++;
-              }
-              // tidal editor
-              if (tidal_oversigt.do_setup_tidal_start_entry) {
-                if (do_show_setup_select_linie<18) do_show_setup_select_linie++;
-              }
-
-              if (do_show_setup_font) {
-                if (config_font_select<aktivfont.mastercount) config_font_select++;
-              }
-
-              if (do_show_setup_keys) {
-                if (do_show_setup_select_linie<23) do_show_setup_select_linie++;
-              }
-
-              if (do_show_videoplayer) {
-                if (do_show_setup_select_linie<3) do_show_setup_select_linie++;
-              }
-              
-              if (do_show_setup_screen) {
-                if (do_show_setup_select_linie<3) do_show_setup_select_linie++;
-              }
-
-              if (do_show_setup_wifi) {
-                if (wifinets.networks.size()>0) {
-                  if (do_show_setup_select_linie<wifinets.networks.size()-1) do_show_setup_select_linie++;
+                if ((vis_tv_oversigt) || (aktiv_tv_oversigt.vis_tv_guide)) {
+                  tvvalgtrecordnr++;
                 }
-              }
+
+                if (do_show_tvgraber) {
+                  if (aktiv_tv_oversigt.edit_mode == true) {
+                    if (do_show_setup_select_linie+tvchannel_startofset < channel_list.channel_list.size()) {
+                      int i = 0;
+                      bool fundet=false;                    
+                      while ((!fundet) && (i<channel_list.channel_list.size())) {
+                        if (channel_list.channel_list[i].changeordernr==true) {
+                          fundet=true;
+                        } else i++;
+                      }
+                      if (fundet) {
+                        std::swap(channel_list.channel_list[i] , channel_list.channel_list[i+1]);
+                      }
+                      do_show_setup_select_linie++;
+                      // if (channel_list.channel_list[(do_show_setup_select_linie)+tvchannel_startofset].changeordernr) {
+                      std::cout << "here" << std::endl;
+                      //std::swap(channel_list.channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset] , channel_list.channel_list[(do_show_setup_select_linie)+tvchannel_startofset]);
+                      // }
+                      // do_show_setup_select_linie++;
+                    }
+                  } else {
+                    if (do_show_setup_select_linie+tvchannel_startofset < channel_list.channel_list.size()) do_show_setup_select_linie++;
+                  }
+                }
 
 
-              // rss setup
-              // setup rss source window
-              if (do_show_setup_rss) {
-                if ((rssstreamoversigt.setup_select_linie<35) && ((rssstreamoversigt.setup_select_linie/2)+configrss_ofset<rssstreamoversigt.streamantal())) {
-                  rssstreamoversigt.setup_select_linie++;
-                } else {
-                  if ((((rssstreamoversigt.setup_select_linie/2)+1+configrss_ofset))<=rssstreamoversigt.streamantal()) {
-                    configrss_ofset++;
-                    // rssstreamoversigt.rss_source_feed_vector.insert(streamoversigt.antalstreams());
+                if (do_show_setup_backend) {
+                  if (do_show_setup_select_linie<7) do_show_setup_select_linie++;
+                }
+
+                // tidal setup menu
+                if (do_show_setup_tidal) {
+                  if (do_show_setup_select_linie<2) do_show_setup_select_linie++;
+                }
+                // tidal editor
+                if (tidal_oversigt.do_setup_tidal_start_entry) {
+                  if (do_show_setup_select_linie<18) do_show_setup_select_linie++;
+                }
+
+                if (do_show_setup_font) {
+                  if (config_font_select<aktivfont.mastercount) config_font_select++;
+                }
+
+                if (do_show_setup_keys) {
+                  if (do_show_setup_select_linie<23) do_show_setup_select_linie++;
+                }
+
+                if (do_show_videoplayer) {
+                  if (do_show_setup_select_linie<3) do_show_setup_select_linie++;
+                }
+                
+                if (do_show_setup_screen) {
+                  if (do_show_setup_select_linie<3) do_show_setup_select_linie++;
+                }
+
+                if (do_show_setup_wifi) {
+                  if (wifinets.networks.size()>0) {
+                    if (do_show_setup_select_linie<wifinets.networks.size()-1) do_show_setup_select_linie++;
+                  }
+                }
+
+
+                // rss setup
+                // setup rss source window
+                if (do_show_setup_rss) {
+                  if ((rssstreamoversigt.setup_select_linie<35) && ((rssstreamoversigt.setup_select_linie/2)+configrss_ofset<rssstreamoversigt.streamantal())) {
+                    rssstreamoversigt.setup_select_linie++;
                   } else {
                     if ((((rssstreamoversigt.setup_select_linie/2)+1+configrss_ofset))<=rssstreamoversigt.streamantal()) {
-                      realrssrecordnr++;
                       configrss_ofset++;
+                      // rssstreamoversigt.rss_source_feed_vector.insert(streamoversigt.antalstreams());
+                    } else {
+                      if ((((rssstreamoversigt.setup_select_linie/2)+1+configrss_ofset))<=rssstreamoversigt.streamantal()) {
+                        realrssrecordnr++;
+                        configrss_ofset++;
+                      }
                     }
                   }
-                }
-                if (((rssstreamoversigt.setup_select_linie+configrss_ofset) % 2)==0) {
-                  if ((realrssrecordnr)<43) realrssrecordnr++;
+                  if (((rssstreamoversigt.setup_select_linie+configrss_ofset) % 2)==0) {
+                    if ((realrssrecordnr)<43) realrssrecordnr++;
+                  }
                 }
               }
-              // torrent
+              // torrent stuf
               if ((do_show_torrent)  && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
                 if (do_show_torrent_options == false) {
                   torrent_downloader.next_edit_line();
@@ -10151,8 +10238,6 @@ void handlespeckeypress(int key,int x,int y) {
                   }
                 }
               }
-
-
               break;
       case 101: // key up
               if (do_show_torrent==false) {
@@ -10416,131 +10501,134 @@ void handlespeckeypress(int key,int x,int y) {
               }
               break;
       case GLUT_KEY_PAGE_UP:
+              if (do_show_torrent==false) {
+                if ((vis_music_oversigt) && (music_select_iconnr>numbers_cd_covers_on_line)) {
+                  musicoversigt.onScroll(-11.25);
+                  // do_music_icon_anim_icon_ofset=-1;			              // direction -1 = up 1 = down
+                  // _mangley-=(41.0f);			                       			// scroll window up
+                  music_select_iconnr-=numbers_cd_covers_on_line;			// add to next line
+                }
 
-              if ((vis_music_oversigt) && (music_select_iconnr>numbers_cd_covers_on_line)) {
-                musicoversigt.onScroll(-11.25);
-                // do_music_icon_anim_icon_ofset=-1;			              // direction -1 = up 1 = down
-                // _mangley-=(41.0f);			                       			// scroll window up
-                music_select_iconnr-=numbers_cd_covers_on_line;			// add to next line
-              }
+                if (vis_spotify_oversigt) {
+                  spotify_oversigt.onScroll(-11.25);
+                  spotify_oversigt.search_playlist_song=!spotify_oversigt.search_playlist_song;
+                }
+                if (vis_tidal_oversigt) {                
+                  if ((do_show_setup) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                    tidal_oversigt.search_playlist_song=!tidal_oversigt.search_playlist_song;
+                  } else {
+                    tidal_oversigt.onScroll(-11.25);
+                  }
+                }
 
-              if (vis_spotify_oversigt) {
-                spotify_oversigt.onScroll(-11.25);
-                spotify_oversigt.search_playlist_song=!spotify_oversigt.search_playlist_song;
-              }
-              if (vis_tidal_oversigt) {                
-                if ((do_show_setup) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                  tidal_oversigt.search_playlist_song=!tidal_oversigt.search_playlist_song;
-                } else {
-                  tidal_oversigt.onScroll(-11.25);
+                if (vis_radio_oversigt) {                  
+                  radiooversigt.onScroll(-11.25);
+                }
+                // update tv guide
+                if (vis_tv_oversigt) {
+                  aktiv_tv_oversigt.dags_ofset++;
+                  aktiv_tv_oversigt.visdato_unixtime=std::time(nullptr); // Hent nu tid
+                  aktiv_tv_oversigt.visdato_unixtime = aktiv_tv_oversigt.visdato_unixtime + (60*60*24);
+                  aktiv_tv_oversigt.get_dr_proguide(aktiv_tv_oversigt.dags_ofset); // 0 = idag 1 = imorgen osv.
+                  aktiv_tv_oversigt.opdatere_tv_oversigt((char *) "localhost",(char *) "mythtv",(char *) "bimmer");
+                }
+
+                if (vis_film_oversigt) {
+                  film_oversigt.onScroll(-11.25);
+                  // film_oversigt.onScroll(+11.25);
                 }
               }
-
-              if (vis_radio_oversigt) {                  
-                radiooversigt.onScroll(-11.25);
-              }
-              // update tv guide
-              if (vis_tv_oversigt) {
-                aktiv_tv_oversigt.dags_ofset++;
-                aktiv_tv_oversigt.visdato_unixtime=std::time(nullptr); // Hent nu tid
-                aktiv_tv_oversigt.visdato_unixtime = aktiv_tv_oversigt.visdato_unixtime + (60*60*24);
-                aktiv_tv_oversigt.get_dr_proguide(aktiv_tv_oversigt.dags_ofset); // 0 = idag 1 = imorgen osv.
-                aktiv_tv_oversigt.opdatere_tv_oversigt((char *) "localhost",(char *) "mythtv",(char *) "bimmer");
-              }
-
               break;
       case GLUT_KEY_PAGE_DOWN:
-              if (vis_music_oversigt) {
-                musicoversigt.onScroll(+11.25);
-                // do_music_icon_anim_icon_ofset=1;			             	// direction -1 = up 1 = down
-                // _mangley+=(41.0f);				                      		// scroll window down one icon
-                music_select_iconnr+=numbers_cd_covers_on_line;			// add to next line
-              }
-              if (vis_spotify_oversigt) {
-                spotify_oversigt.onScroll(+11.25);
-                spotify_oversigt.search_playlist_song=!spotify_oversigt.search_playlist_song;
-              }
-              if (vis_tidal_oversigt) {
-                if ((do_show_setup) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                  tidal_oversigt.search_playlist_song=!tidal_oversigt.search_playlist_song;
-                } else {
-                  tidal_oversigt.onScroll(+11.25);
+              if (do_show_torrent==false) {
+                if (vis_music_oversigt) {
+                  musicoversigt.onScroll(+11.25);
+                  // do_music_icon_anim_icon_ofset=1;			             	// direction -1 = up 1 = down
+                  // _mangley+=(41.0f);				                      		// scroll window down one icon
+                  music_select_iconnr+=numbers_cd_covers_on_line;			// add to next line
+                }
+                if (vis_spotify_oversigt) {
+                  spotify_oversigt.onScroll(+11.25);
+                  spotify_oversigt.search_playlist_song=!spotify_oversigt.search_playlist_song;
+                }
+                if (vis_tidal_oversigt) {
+                  if ((do_show_setup) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                    tidal_oversigt.search_playlist_song=!tidal_oversigt.search_playlist_song;
+                  } else {
+                    tidal_oversigt.onScroll(+11.25);
+                  }
+                }
+                if (vis_radio_oversigt) {
+                  radiooversigt.onScroll(+11.25);
+                }
+                // update tv guide
+                if (vis_tv_oversigt) {
+                  aktiv_tv_oversigt.dags_ofset--;
+                  aktiv_tv_oversigt.visdato_unixtime=std::time(nullptr); // Hent nu tid
+                  aktiv_tv_oversigt.visdato_unixtime = aktiv_tv_oversigt.visdato_unixtime - (60*60*24);
+                  aktiv_tv_oversigt.get_dr_proguide(aktiv_tv_oversigt.dags_ofset); // 0 = idag 1 = imorgen osv.
+                  aktiv_tv_oversigt.opdatere_tv_oversigt((char *) "localhost",(char *) "mythtv",(char *) "bimmer");
+                }
+
+                if (vis_film_oversigt) {
+                  film_oversigt.onScroll(+11.25);
                 }
               }
-              if (vis_radio_oversigt) {
-                radiooversigt.onScroll(+11.25);
-              }
-              // update tv guide
-              if (vis_tv_oversigt) {
-                aktiv_tv_oversigt.dags_ofset--;
-                aktiv_tv_oversigt.visdato_unixtime=std::time(nullptr); // Hent nu tid
-                aktiv_tv_oversigt.visdato_unixtime = aktiv_tv_oversigt.visdato_unixtime - (60*60*24);
-                aktiv_tv_oversigt.get_dr_proguide(aktiv_tv_oversigt.dags_ofset); // 0 = idag 1 = imorgen osv.
-                aktiv_tv_oversigt.opdatere_tv_oversigt((char *) "localhost",(char *) "mythtv",(char *) "bimmer");
-              }
-
               break;
       case GLUT_KEY_HOME:
-            printf("HOMEKEY pressed\n");
-      /*
-              if (vis_music_oversigt) {
-                _mangley = 0;     	                      							  // scroll start ofset reset to start
-                music_select_iconnr = 1;                                  // first icon in view left top conner
-                // do_music_icon_anim_icon_ofset = 1;                        // set scroll
-                music_key_selected = 1;
-              }
-              */
-              if ((vis_radio_oversigt) && (radio_select_iconnr>(rnumbersoficonline-1))) {
-                if ((radio_key_selected<=fnumbersoficonline) && (radio_select_iconnr>(rnumbersoficonline-1))) {
+              printf("HOMEKEY pressed\n");
+              if (do_show_torrent==false) {
+                if ((vis_radio_oversigt) && (radio_select_iconnr>(rnumbersoficonline-1))) {
+                  if ((radio_key_selected<=fnumbersoficonline) && (radio_select_iconnr>(rnumbersoficonline-1))) {
+                    radio_select_iconnr = 1;
+                  }
+                  radio_key_selected = 1;
                   radio_select_iconnr = 1;
                 }
-                radio_key_selected = 1;
-                radio_select_iconnr = 1;
-              }
-              if (vis_tidal_oversigt) {
-                printf("HOMEKEY pressed\n");
-                tidal_oversigt.scrollPos=0;
-                tidal_oversigt.selected_icon_in_view = 1;
-                tidal_key_selected = 1;
-                tidalknapnr = 1;
-                tidal_select_iconnr = 1;
-                tidal_oversigt.scrollPos = 0;
-              }
-              if (vis_radio_oversigt) {
-                radiooversigt.scrollPos=0;
-                radiooversigt.selected_icon_in_view = 1;
-                radio_key_selected = 1;
-                radio_select_iconnr = 1;
-                radiooversigt.scrollPos = 0;
-              }
-              if (vis_music_oversigt) {
-                musicoversigt.scrollPos=0;
-                musicoversigt.selected_icon_in_view = 1;
-                music_key_selected = 1;
-                music_select_iconnr = 1;
-                musicoversigt.scrollPos = 0;
-              }
-              if (vis_spotify_oversigt) {
-                spotify_oversigt.scrollPos=0;
-                spotify_oversigt.selected_icon_in_view = 1;
-                spotify_key_selected = 1;
-                spotifyknapnr = 1;
-                spotify_select_iconnr = 1;
-                spotify_oversigt.scrollPos = 0;
-              }
-              if (vis_film_oversigt) {
-                film_oversigt.scrollPos=0;
-                film_oversigt.selected_icon_in_view = 1;
-                film_key_selected = 1;
-                film_select_iconnr = 1;
-                film_oversigt.scrollPos = 0;
-              }
-              if (vis_stream_oversigt) {
-                streamoversigt.scrollPos=0;
-                streamoversigt.selected_icon_in_view = 1;
-                stream_key_selected = 1;
-                stream_select_iconnr = 1;
-                streamoversigt.scrollPos = 0;
+                if (vis_tidal_oversigt) {
+                  tidal_oversigt.scrollPos=0;
+                  tidal_oversigt.selected_icon_in_view = 1;
+                  tidal_key_selected = 1;
+                  tidalknapnr = 1;
+                  tidal_select_iconnr = 1;
+                  tidal_oversigt.scrollPos = 0;
+                }
+                if (vis_radio_oversigt) {
+                  radiooversigt.scrollPos=0;
+                  radiooversigt.selected_icon_in_view = 1;
+                  radio_key_selected = 1;
+                  radio_select_iconnr = 1;
+                  radiooversigt.scrollPos = 0;
+                }
+                if (vis_music_oversigt) {
+                  musicoversigt.scrollPos=0;
+                  musicoversigt.selected_icon_in_view = 1;
+                  music_key_selected = 1;
+                  music_select_iconnr = 1;
+                  musicoversigt.scrollPos = 0;
+                }
+                if (vis_spotify_oversigt) {
+                  spotify_oversigt.scrollPos=0;
+                  spotify_oversigt.selected_icon_in_view = 1;
+                  spotify_key_selected = 1;
+                  spotifyknapnr = 1;
+                  spotify_select_iconnr = 1;
+                  spotify_oversigt.scrollPos = 0;
+                }
+                if (vis_film_oversigt) {
+                  film_oversigt.scrollPos=0;
+                  film_oversigt.selected_icon_in_view = 1;
+                  film_key_selected = 1;
+                  film_select_iconnr = 1;
+                  film_oversigt.scrollPos = 0;
+                }
+                if (vis_stream_oversigt) {
+                  streamoversigt.scrollPos=0;
+                  streamoversigt.selected_icon_in_view = 1;
+                  stream_key_selected = 1;
+                  stream_select_iconnr = 1;
+                  streamoversigt.scrollPos = 0;
+                }
               }
               break;
       case GLUT_KEY_END:
@@ -11482,13 +11570,17 @@ bool SelectOutputDevice(FMOD::System* system, int deviceId) {
 
 
 int init_sound_system(int devicenr) {
+    int sampleRate=0;
+    FMOD_SPEAKERMODE speakerMode = FMOD_SPEAKERMODE_DEFAULT;
+    int channels=0;
+    int activeId;
     int num;
     char fmoddrivername[512];
     int count;
     unsigned int handle=0;
     char name[256];
     #if defined USE_FMOD_MIXER
-    fprintf(stderr,"Setup FMOD soundsystem\n");
+    fprintf(stderr,"Setup FMOD Sound System\n");
     result = FMOD::System_Create(&sndsystem);
     ERRCHECK(result,0);
     result = sndsystem->getVersion(&fmodversion);
@@ -11498,9 +11590,6 @@ int init_sound_system(int devicenr) {
        runwebserver=false;
        exit(0);
     }
-    //result = sndsystem->getDriverCaps(0, &caps, 0, 0, &speakermode);
-    //ERRCHECK(result,0);
-    for(int n=0;n<9;n++) strcpy(avalible_device[n],"");
     fprintf(stderr,"\nSound cards \n");
     fprintf(stderr,"-----------\n");
     int numdrivers=0;
@@ -11509,14 +11598,26 @@ int init_sound_system(int devicenr) {
     numbersofsoundsystems=numdrivers;				// numbers of devices
     for (count=0; count < numdrivers; count++) {
       char name[256];
-      result = sndsystem->getDriverInfo(count, name, sizeof(name), 0,0,0,0);
+      result = sndsystem->getDriverInfo(count, name, sizeof(name), nullptr,&sampleRate,&speakerMode,&channels);
       ERRCHECK(result,0);
-      strcpy(avalible_device[count],name);			// save device name to list
+      fmod_system_view.outputdevices=name;
+      outputdevices_struct tmp_dev;
+      tmp_dev.channels=channels;
+      tmp_dev.sampleRate=sampleRate;
+      tmp_dev.speakerMode=speakerMode;
+      tmp_dev.outputdevice_name=name;
+      if (sndsystem->getDriver(&activeId) == FMOD_OK) {
+        std::printf("Aktiv FMOD-driver: %d\n", activeId);
+        tmp_dev.id=activeId;
+      } else activeId=-1;
+      tmp_dev.id=activeId;
+      fmod_system_view.fmod_outputdevices.push_back(tmp_dev);
       fprintf(stderr," %d - %s\n", count , name);
     }
+    // numdrivers == device antal.
     if (devicenr>numdrivers) devicenr=0;			// hvis der er valgt et soundcard i config filen som ikke findes vælg default
     // setlect default soundcard=0
-    result = sndsystem->getDriverInfo(devicenr, fmoddrivername, sizeof(name),0,0,0,0);
+    result = sndsystem->getDriverInfo(devicenr, fmoddrivername, sizeof(name),nullptr,&sampleRate,&speakerMode,&channels);
     ERRCHECK(result,0);
     fprintf(stderr,"\nUse FMOD Driver :%s\n",fmoddrivername);
     result = sndsystem->getNumPlugins(FMOD_PLUGINTYPE_CODEC, &num);
@@ -11525,19 +11626,12 @@ int init_sound_system(int devicenr) {
       result = sndsystem->getPluginHandle(FMOD_PLUGINTYPE_CODEC, count, &handle);
       ERRCHECK(result,0);
       result = sndsystem->getPluginInfo(handle, 0, name, 256, 0);
+      std::string tmptext=name;
+      // fmod_plugins.push_back((char *) name);
+      fmod_system_view.fmod_plugins.push_back((char *) name);
       fprintf(stderr," Plugins - %s\n", name);
       ERRCHECK(result,0);
     }
-    /*
-    result = sndsystem->getNumPlugins(FMOD_PLUGINTYPE_OUTPUT, &num);
-    ERRCHECK(result,0);
-    for (count = 0; count < num; count++) {
-        result = sndsystem->getPluginHandle(FMOD_PLUGINTYPE_OUTPUT, count, &handle);
-        ERRCHECK(result,0);
-        result = sndsystem->getPluginInfo(handle, 0, name, 256, 0);
-        ERRCHECK(result,0);
-    }
-    */
     result = sndsystem->getPluginHandle(FMOD_PLUGINTYPE_OUTPUT, 2, &handle);
     ERRCHECK(result,0);
     if (handle==3) strcpy(configdeviceid,"FMOD ESD");
@@ -11551,10 +11645,14 @@ int init_sound_system(int devicenr) {
     //  Bump up the file buffer size a little bit for netstreams (to account for lag).  Decode buffer is left at default.
     result = sndsystem->setStreamBufferSize(64*1024, FMOD_TIMEUNIT_RAWBYTES);
     ERRCHECK(result,0);
-    strcpy(configmythsoundsystem,avalible_device[0]);
+    if (fmod_system_view.fmod_outputdevices.size()>0) {
+      strcpy(configmythsoundsystem,fmod_system_view.outputdevices.c_str());
+    } else {
+      strcpy(configmythsoundsystem,"None device found.");
+    }
     #endif
     #if defined USE_SDL_MIXER
-    fprintf(stderr,"Setup SDL_MIXER soundsystem\n");
+    fprintf(stderr,"Setup SDL_MIXER Sound System\n");
     // load support for the OGG and MOD sample/music formats
     int flags=MIX_INIT_OGG|MIX_INIT_MP3|MIX_INIT_FLAC;
     SDL_Init(SDL_INIT_AUDIO);
@@ -11661,6 +11759,8 @@ void mouseMotion(int x, int y) {
     else if (id==41) setup_icon_over=41; // close button
     else if (id==42) setup_icon_over=42; // close button
     else if (id==46) setup_icon_over=46; // wifi setup
+    else if (id==47) setup_icon_over=47; // about page.
+    else if (id==48) setup_icon_over=48; // Close in about
     else setup_icon_over=0;
     
   } else {
@@ -11687,7 +11787,10 @@ void mouseMotion(int x, int y) {
     else if (id==9) menu_icon_over=9;           // stop play
     else if (id==10) menu_icon_over=10;         // ff play
     else if (id==11) menu_icon_over=11;         // back play
+    else if (id==40) menu_icon_over=40;         // close torrent view
+    else if (id==41) menu_icon_over=41;         // load torrent icon
     else menu_icon_over=0;
+    
     
     /*
     if ((x>1740) && (x<1920) && (y>10) && (y<200)) menu_icon_over=1;    // tv guide
@@ -12724,6 +12827,7 @@ void loadgfx() {
     setuptvgraberback    	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setuptvgraberback");
     setupbackend          = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setupbackend");
     _texturesetupwifi     = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setupwifi");
+    _texturesetupabout     = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setupabout");
     tvguide_last_hour_icon= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "tvguide_last_hour_icon");
     tvguide_next_hour_icon= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "tvguide_next_hour_icon");
     ring_background       = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "ring_background");
@@ -12880,6 +12984,7 @@ void freegfx() {
     glDeleteTextures(1, &setuptvgraberback);
     glDeleteTextures(1, &setupbackend);
     glDeleteTextures(1, &_texturesetupwifi);
+    glDeleteTextures(1, &_texturesetupabout);
     glDeleteTextures(1, &tvguide_last_hour_icon);
     glDeleteTextures(1, &tvguide_next_hour_icon);
     glDeleteTextures(1, &ring_background);
@@ -12956,15 +13061,42 @@ void datainfoloader_webserver_v2() {
       // update from search
       // tidal_oversigt.searchtype=1;
       tidal_oversigt.searchtype=1;
+
+      // std::thread tsearch_thread(&tidal_class::opdatere_tidal_oversigt_searchtxt_online, &tidal_oversigt, keybuffer, 0);
+      
+      /*
+      int ttype;
       switch(tidal_oversigt.searchtype) {
-        case 0: tidal_oversigt.opdatere_tidal_oversigt_searchtxt_online(keybuffer,0);               // ALBUMS
+        case 0: ttype=0;
+                break;
+        case 1: ttype=1;
+                break;
+        case 2: ttype=2;
+                break;
+        default: ttype=0;
+                break;
+      }
+      std::thread tsearch_thread([obj = &tidal_oversigt, search = std::string(keybuffer), artt = ttype]() mutable {
+        obj->opdatere_tidal_oversigt_searchtxt_online(search.data(), artt);
+      });
+      tsearch_thread.join();
+      */        
+      
+      // opdatere_tidal_oversigt_searchtxt_online.detach();
+      
+      switch(tidal_oversigt.searchtype) {
+        case 0: // std::thread tsearch_thread(&tidal_class::opdatere_tidal_oversigt_searchtxt_online, &keybuffer,0);
+                // tsearch_thread.detach();
+                tidal_oversigt.opdatere_tidal_oversigt_searchtxt_online(keybuffer,0);               // ALBUMS
                 break;
         case 1: tidal_oversigt.opdatere_tidal_oversigt_searchtxt_online(keybuffer,1);               // ARTISTS
                 break;
         case 2: tidal_oversigt.opdatere_tidal_oversigt_searchtxt_online(keybuffer,2);               // TRACKS
                 break;
-        default:tidal_oversigt.opdatere_tidal_oversigt_searchtxt_online(keybuffer,0);               // ALBUMS
+        default: tidal_oversigt.opdatere_tidal_oversigt_searchtxt_online(keybuffer,0);               // ALBUMS
+
       }
+      
       // printf("Done Update tidal search result thread.\n");
       write_logfile(logfile,(char *) "Tidal done search result thread");
       tidal_oversigt.search_tidal_online_done=true;
@@ -13341,6 +13473,11 @@ int main(int argc,char** argv) {
     if (myfont_torrent_list.Load("/usr/share/fonts/truetype/Anonymous/Anonymous.ttf",18)==false) {
       myfont_torrent_list.Load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",18);
     }
+
+    if (myfont_torrent_options.Load("/usr/share/fonts/truetype/Anonymous/Anonymous.ttf",19)==false) {
+      myfont_torrent_options.Load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",19);
+    }
+
     if (myfont_torrent_overskrift.Load("/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Regular.ttf",32)==false) {
       myfont_torrent_overskrift.Load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",32);
     }
@@ -13368,20 +13505,28 @@ int main(int argc,char** argv) {
     recorded_oversigt.opdatere_recorded_oversigt();
     film_oversigt.opdatere_film_oversigt(false);
     datainfoloader_music_v2();      // load music info
+
+    aktiv_tv_oversigt.opdatere_tv_oversigt((char*) "localhost",(char*) "mythtv",(char*) "bimmer");
     // get tvguide from dr proguide
     aktiv_tv_oversigt.get_dr_proguide(0); // 0 = idag 1 = imorgen osv.
     aktiv_tv_oversigt.get_dr_proguide(1);
     aktiv_tv_oversigt.get_dr_proguide(2);
     // get local time
     
-    aktiv_tv_oversigt.opdatere_tv_oversigt((char*) "localhost",(char*) "mythtv",(char*) "bimmer");
+    // aktiv_tv_oversigt.opdatere_tv_oversigt((char*) "localhost",(char*) "mythtv",(char*) "bimmer");
 
     thread t1(opdate_threadfunction); // start thread to update torrent
+    t1.detach();
     // thread for tidal update from the tidal api
     thread t2(datainfoloader_webserver_v2);
+    t2.detach();
 
 
-    wifinets.update_wifi_netlist();
+    // old ver
+    // wifinets.update_wifi_netlist();
+    // new thread running wifi update
+    std::thread t3(&wifinetdef::update_wifi_netlist, &wifinets);
+    t3.detach();
 
     if (full_screen) {
       glutFullScreen();                                // set full screen mode

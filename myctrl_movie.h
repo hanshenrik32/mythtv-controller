@@ -143,12 +143,12 @@ class film_oversigt_typem : vlc_controller {
     const float friction = 0.90f;
     float velocityX = 0.0f;
     float velocityY = 0.0f;    
-    const float accel    = 2.0f;
+    const float accel = 2.0f;
     int itemsPerRow = 8;
-    int rowHeight   = 198+75;
+    int rowHeight   = 198+65;
     int itemWidth   = 198;
-    int startX = 20;
-    int startY = 60;     // old 882;
+    int startX = 10;
+    int startY = 40;
     int viewHeight = 780;
 
     int search_startX = 20;
@@ -158,7 +158,7 @@ class film_oversigt_typem : vlc_controller {
     // end new scroll vars
     bool film_is_playing;                                                     // playing ?
     std::vector<film_oversigt_type> filmoversigt;                             // vector of movies
-    int editmode;
+    int editmode;                                                             // used for editor.
     bool get_search_view() { return (show_search_view); }
     void set_search_view(bool val) { show_search_view=val; }
     void sortfilm(int type);
@@ -177,7 +177,6 @@ class film_oversigt_typem : vlc_controller {
     void volumedown();
     void setcolume(int volume);                                         // do not store volume in volume member int vaule
     void pausemovie();      
-    // void show_film_oversigt(float _mangley,int filmnr);
     film_oversigt_typem(unsigned int antal);
     ~film_oversigt_typem();
     // overload func
@@ -195,8 +194,8 @@ class film_oversigt_typem : vlc_controller {
 
     //
     void onScroll(float delta) { scrollVel += delta * accel; }
-    void draw_stream_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon, int stream_key_selected);
-    void draw_stream_search_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon, int stream_key_selected);
+    // void draw_stream_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon, int stream_key_selected);
+    void draw_film_search_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon, int stream_key_selected);
     void show_film_oversigt(float _mangley,int filmnr);
     void show_film_search_oversigt(float _mangley,int filmnr);
 
@@ -227,7 +226,7 @@ class film_oversigt_typem : vlc_controller {
     bool filmIntroFinished = false;
     float filmIntroScrollStart = 0.0f;
     std::chrono::steady_clock::time_point filmIntroStart;
-    void draw_stream_item1(float x, float y, int ii,GLuint normal_icon,GLuint empty_icon, int stream_key_selected,float introProgress = 1.0f);
+    void draw_film_item(float x, float y, int ii,GLuint normal_icon,GLuint empty_icon, int stream_key_selected,float introProgress = 1.0f);
     void show_film_oversigt1(float _mangley,int filmnr);
 
     std::string select_player();
