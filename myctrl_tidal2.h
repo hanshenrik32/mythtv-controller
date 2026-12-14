@@ -5,6 +5,10 @@
 #include <GL/gl.h>
 #include <GL/glu.h>
 #include <vector>
+#include <atomic>
+#include <thread>
+
+
 #include "json-parser/json.h"
 
 // web server
@@ -112,7 +116,7 @@ class tidal_class {
     void process_object_tidal_search_result(json_value* value, int depth);
     void process_array_tidal_search_result(json_value* value, int depth);
     // used by opdatere_tidal_oversigt_searchtxt_online to process search json result file
-    void process_tidal_search_result(json_value* value, int depth,int x);
+    int process_tidal_search_result(json_value* value, int depth,int x);
     // process_tidal_search_result is used in opdatere_tidal_oversigt_searchtxt_online
     // json parser subs.
     void process_value_token(json_value* value, int depth,int x);
@@ -128,26 +132,25 @@ class tidal_class {
     void drawcover(int x, int y, int w, int h, GLuint textureId, GLuint textureId2,int id, int stream_key_selected,Color4 color);
     void convert_m4a_to_flac(char *path,int tidalknapnr);
   public:
-    std::string loading_search_string;          // used for loading status in search
-    bool tidal_is_playing;                                                // do we play ?
-    int tidal_icon_over=0;                      // used for mouse over
-    std::string tiddl_path="";                 // ="~/.local/bin/tiddl"; path is found by function run_tidal_dl()
+    std::atomic<bool> stopSearch{false};                                                      // stop search flag
+    std::string loading_search_string;                                                        // used for loading status in search
+    bool tidal_is_playing;                                                                    // do we play ?
+    int tidal_icon_over=0;                                                                    // used for mouse over
+    std::string tiddl_path="";                                                                // ="~/.local/bin/tiddl"; path is found by function run_tidal_dl()
     int setup_select_linie=0;
-    bool tidal_stop_loader_thread=false;
+    // bool tidal_stop_loader_thread=false;
     std::string tidal_email="name@mail.com";
     std::string tidal_password="password";
-    int tidal_playingnr=-1;                            // make it private later
+    int tidal_playingnr=-1;                                                                   // make it private later
     int selected_icon_in_view=1;
-    char tidaltoken[512];                                                 // access_token
-    bool do_setup_tidal_start_entry;                                            // show tidal start id entrys
-    bool do_update_tidal_start_entry;                                           // do the udpate and save / load settings
-
-    std::vector<std::string> tidal_start_playlist_array;                       // vector for start overview id's
+    char tidaltoken[512];                                                                     // access_token
+    bool do_setup_tidal_start_entry;                                                          // show tidal start id entrys
+    bool do_update_tidal_start_entry;                                                         // do the udpate and save / load settings
+    std::vector<std::string> tidal_start_playlist_array;                                      // vector for start overview id's
     std::string show_update_process_string;
     std::string show_update_process_artist;
-
     bool search_loaded;
-    bool gfx_loaded;			                                                  // gfx_loaded = true then gfx is loaded
+    bool gfx_loaded;			                                                                    // gfx_loaded = true then gfx is loaded
     bool startplay;
     bool texture_loaded;
     bool reset_amin_in_viewer();

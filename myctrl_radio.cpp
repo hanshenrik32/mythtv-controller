@@ -147,6 +147,7 @@ int radiostation_class::load_radio_stations_gfx() {
   GLuint texture;  
   std::string tmpfilename;
   std::string gfxfilename;
+  std::string check_file="";
   char resl[200];
   FILE *filhandle;
   try {
@@ -167,6 +168,22 @@ int radiostation_class::load_radio_stations_gfx() {
         tmpfilename = tmpfilename + get_station_name(i);
         tmpfilename = tmpfilename + ".png";      
         if (file_exists(tmpfilename.c_str())) {		// den har et navn samt gfx filen findes.
+
+          /*
+          check_file = "covert '";
+          check_file = check_file + tmpfilename;
+          check_file = check_file + "' -colorspace sRGB -type TrueColor 'PNG24:";
+          check_file = check_file + tmpfilename;
+          check_file = check_file + "'";
+          int oscall_result=do_system_call(check_file);
+          printf("Return value is %d\n ",oscall_result);
+          if (oscall_result==0) {
+           printf("Return value OK. ");
+          }
+          */
+          
+          // " convert input.png -colorspace sRGB -type TrueColor PNG24:input.png
+
           texture=loadTexture ((char *) tmpfilename.c_str());                                 // load texture
           set_texture(i,texture);                         		            // save it in radio station struct
           stack[i].gfxfilename=(char *) get_station_name(i);      // update station gfxfilename to station name
@@ -398,8 +415,20 @@ int radiostation_class::radio_download_image(char *imgurl,char *filename) {
         if(res != CURLE_OK) {
           // fprintf(stderr, "%s\n", curl_easy_strerror(res));
         }
-      }
-      catch (...) {
+        std::string check_file;
+        if (res == CURLE_OK) {
+          check_file = "/usr/bin/convert '";
+          check_file = check_file + filename;
+          check_file = check_file + "' -colorspace sRGB -type TrueColor 'PNG24:";
+          check_file = check_file + filename;
+          check_file = check_file + "'";
+          int oscall_result=do_system_call(check_file);
+          // printf("Return value is %d\n ",oscall_result);
+          if (oscall_result==0) {
+            printf("convert call fault. ");
+          }
+        }
+      } catch (...) {
         printf("Error write file.\n");
       }
       curl_easy_cleanup(curl);
@@ -765,7 +794,7 @@ int radiostation_class::opdatere_radio_oversigt(int radiosortorder) {
     //gotoxy(10,13);
     printf("Opdatere radio oversigt fra database. type %d \n",radiosortorder);
     bool do_sqlite=false;
-    if (radiosortorder==0)			// start order default
+    if (radiosortorder==0)			// start order default (order by popular desc,name)
       sqlselect_str = "select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 order by popular desc,name";
     else if (radiosortorder==28)		// bit rate
       sqlselect_str = "select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 order by bitrate desc,popular desc,name";
@@ -954,7 +983,7 @@ void radiostation_class::draw_radio_item(int x, int y,int ii,GLuint normal_icon,
 //
 // *********************************************************************************************
 
-void radiostation_class::show_radio_oversigt1(GLuint normal_icon,GLuint normal_icon_mask,GLuint back_icon,GLuint dirplaylist_icon,int _mangley) {
+void radiostation_class::show_radio_oversigt(GLuint normal_icon,GLuint normal_icon_mask,GLuint back_icon,GLuint dirplaylist_icon,int _mangley) {
   if (itemsPerRow <= 0 || rowHeight <= 0 || viewHeight <= 0)
     return;
   // ---- KINETIC SCROLL ---------------------------------------
@@ -1074,6 +1103,7 @@ void radiostation_class::show_radio_oversigt1(GLuint normal_icon,GLuint normal_i
 //
 // ***********************************************************************************
 
+/*
 bool radiostation_class::show_radio_oversigt(GLuint normal_icon,GLuint normal_icon_mask,GLuint back_icon,GLuint dirplaylist_icon,int _mangley) {
   int buttonsizex=164;  
   int buttonsizey=164;  
@@ -1129,6 +1159,7 @@ bool radiostation_class::show_radio_oversigt(GLuint normal_icon,GLuint normal_ic
   return(1);
 }
 
+*/
 
 
 

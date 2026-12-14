@@ -24,12 +24,9 @@ class music_oversigt_type {
     char oversigttype;				      // type =0 normal dir oversigt 1 = playlist
 };
 
-
-
 struct Color3 {
     float r, g, b, a;
 };
-
 
 class musicoversigt_class {
   private:
@@ -128,7 +125,7 @@ class musicoversigt_class {
     void drawcover(int x, int y, int w, int h, GLuint textureId, GLuint icon, int id, Color3 c);
     // new version 2 with kinetic scroll
     void onScroll(float delta) { scrollVel += delta * accel; }
-    void draw_music_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon,GLuint back_icon, int stream_key_selected);
+    void draw_music_item(float x,float y,int ii,GLuint normal_icon,GLuint empty_icon,GLuint back_icon,int stream_key_selected,float introProgress,float pulse);
     void draw_music_search_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon,GLuint back_icon, int stream_key_selected);
     void show_search_music_oversigt(int music_key_selected);
     void show_music_oversigt(int music_key_selected);
@@ -137,7 +134,6 @@ class musicoversigt_class {
     bool musicIntroFinished = false;
     float musicIntroScrollStart = 0.0f;
     std::chrono::steady_clock::time_point musicIntroStart;   
-    void draw_music_item1(float x,float y,int ii,GLuint normal_icon,GLuint empty_icon,GLuint back_icon,int stream_key_selected,float introProgress,float pulse);
     ~musicoversigt_class();
 };
 

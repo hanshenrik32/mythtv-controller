@@ -1488,8 +1488,8 @@ int tv_oversigt::findguidetvtidspunkt(int kanalnr,time_t tidspunkt) {
     tidspunkt+=60*60;
     while((prgnr<tvkanaler[kanalnr].program_antal()) && (!(fundet))) {
         if ((time_t) tvkanaler[kanalnr].programs[prgnr].starttime_unix<tidspunkt) {
-          if ((tvkanaler[kanalnr].programs[prgnr].starttime_unix<tidspunkt) && (tvkanaler[kanalnr].programs[prgnr].endtime_unix<tidspunkt)) prgnr++;
-          else fundet=true;
+          if ((tvkanaler[kanalnr].programs[prgnr].starttime_unix<tidspunkt) && (tvkanaler[kanalnr].programs[prgnr].endtime_unix<tidspunkt)) 
+            prgnr++; else fundet=true;
         } else fundet=true;
     }
     if (fundet) {
@@ -1605,15 +1605,27 @@ void tv_oversigt::show_tv_oversigt(int selectchanel,int selectprg,bool do_update
   const int rowsToDraw = static_cast<int>(std::ceil((viewportH + subOffset) / rowH));
   vis_kanal_antal = std::max(1,static_cast<int>(viewportH / rowH));
 
+  finish_program_image();                                               // update loader
+
   // show now
   nutid_un=std::time(nullptr); 
   nutid_local = std::localtime(&nutid_un); // used in overview  
   int xxtime=nutid_local->tm_min;
-  renderer.AddText(&myfont,260+(xxtime*12), 274-subOffset, "| ",1, 1, 1, 1);
-  finish_program_image();                                               // update loader
+  // if (starttid>=nutid_un+(4*1440)) {
+    renderer.AddText(&myfont,260+(xxtime*12), 274-subOffset, "| ",1, 1, 1, 1);
+  // }
   // ---------------------------------------------------------
   // Kanaler
   // ---------------------------------------------------------
+
+  for (int visibleRow = 0; visibleRow < rowsToDraw; ++visibleRow) {
+    const float y = guideTop + visibleRow * rowH - subOffset;
+    // back time icon
+    renderer.AddRoundedTextureRect(28, tvguide_last_hour_icon,215, y,20, itemH,6, 1.0f, 1.0f, 1.0f, 0.8f);
+    // forward time icon
+    renderer.AddRoundedTextureRect(29, tvguide_next_hour_icon,1900, y,20, itemH,6, 1.0f, 1.0f, 1.0f, 0.8f);
+  }
+
   for (int visibleRow = 0; visibleRow < rowsToDraw; ++visibleRow) {
     const int index = firstRow + visibleRow;
     if (index >= channelCount)
@@ -1634,11 +1646,6 @@ void tv_oversigt::show_tv_oversigt(int selectchanel,int selectprg,bool do_update
       const float iconSize = std::min(56.0f, itemH);
       renderer.AddTextureRect(0, channel.channel_icon,150, y + (itemH - iconSize) * 0.5f,iconSize, iconSize,1, 1, 1, (selectedChannel ? 0.8f : fade) * introAlpha);
     }
-    // back time icon
-    renderer.AddRoundedTextureRect(28, tvguide_last_hour_icon,215, y,20, itemH,6, 1.0f, 1.0f, 1.0f, 0.8f);
-    // next time icon
-    renderer.AddRoundedTextureRect(29, tvguide_next_hour_icon,1900, y,20, itemH,6, 1.0f, 1.0f, 1.0f, 0.8f);
-
     // -----------------------------------------------------
     // Programmer
     // -----------------------------------------------------

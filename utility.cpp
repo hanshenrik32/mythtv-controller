@@ -11,16 +11,20 @@
 #include <sys/wait.h>
 #include <signal.h>
 #include <fcntl.h>
-#include <string>
 #include <vector>
 #include <chrono>
 #include <thread>
 #include <pwd.h>
 #include <unistd.h>
-#include "utility.h"
 #include <time.h>                       // have strftime
 #include <gtk/gtk.h>
-  
+#include <filesystem>
+#include <iostream>
+
+#include "utility.h"
+
+namespace fs = std::filesystem;
+
 unsigned int hourtounixtime(int hour) {
   time_t nutid;
   struct tm *tid;
@@ -31,6 +35,78 @@ unsigned int hourtounixtime(int hour) {
   return(mktime(tid));
 }
 
+// ****************************************************************************************
+//
+// check about cd cover to created from
+// return fundetnavn variable hvis det er fundet.
+//
+// ****************************************************************************************
+
+int findcoverfile(char *path,char *fundetnavn) {
+  int n=0;
+  bool fundet=false;
+  std::string filepath=path;
+  std::vector <std::string> filename;
+  filename.push_back("Front.jpg");
+  filename.push_back("front.jpg");
+  filename.push_back("cover.jpg");
+  filename.push_back("Cover.jpg");
+  filename.push_back("Folder.jpg");
+  filename.push_back("folder.jpg");
+  filename.push_back("thumbnail.jpg");
+  filename.push_back("Thumbnail.jpg");
+  filename.push_back("cover.png");
+  while(!(fundet) && (n<filename.size())) {
+    filepath=path;
+    filepath=filepath + "/";			// add next filetype to test for
+    filepath=filepath + filename[n];
+    if (file_exists(filepath.c_str())) fundet=true;
+    n++;
+  }
+  // return file exist tested path
+  if (fundet) {
+    strcpy(fundetnavn,filepath.c_str());
+    return(1);
+  } else {
+    strcpy(fundetnavn,"");
+    return(0);
+  }
+}
+
+
+// ****************************************************************************************
+//
+// check about cd cover to created from
+// return fundetnavn variable hvis det er fundet.
+//
+// ****************************************************************************************
+
+std::string findcover(const fs::path& directory) {
+  std::vector <std::string> filename;
+  bool fundet=false;
+  int n=0;
+  std::string filepath;
+  filename.push_back("Cover.png");
+  filename.push_back("cover.png");
+  filename.push_back("front.png");
+  filename.push_back("Front.png");
+  filename.push_back("front.jpg");
+  filename.push_back("Front.jpg");
+  filename.push_back("mythcfront.jpg");
+  filename.push_back("mythcFront.jpg");
+  filename.push_back("mythcFront.png");
+  filename.push_back("mythcfront.png");
+  filename.push_back("cover.jpg");
+  filename.push_back("Cover.jpg");
+  while(!(fundet) && (n<filename.size())) {
+    filepath=directory;
+    filepath=filepath + "/";			// add next filetype to test for
+    filepath=filepath + filename[n];
+    if (file_exists(filepath.c_str())) fundet=true;
+    n++;
+  }
+  return filepath;
+};
 
 // ****************************************************************************************
 //

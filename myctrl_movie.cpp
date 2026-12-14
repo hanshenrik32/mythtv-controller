@@ -1764,14 +1764,11 @@ int film_oversigt_typem::opdatere_film_oversigt() {
       firsttime=true;
     } else dbexist=false;
     if ((firsttime) || (forceupdate)) {
-
       if (forceupdate) {
         write_logfile(logfile,(char *) "Force update moviedb, delete all records in db");
         mysql_query(conn,"delete from videometadata");
         res = mysql_store_result(conn);
       }
-
-
       dirp=opendir(configmoviepath);
       if (dirp==NULL) {
         printf("No %s dir found \nOpen dir error \n",configmoviepath);

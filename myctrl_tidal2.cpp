@@ -752,6 +752,12 @@ void tidal_class::process_value(json_value* value, int depth) {
   if (value == NULL) {
     return;
   }
+
+  if (stopSearch.load()) {
+    printf("Stop search\n");
+    return;
+  }
+
   if (value->type != json_object) {
     // print_depth_shift(depth);
   }
@@ -3169,7 +3175,7 @@ int tidal_class::tidal_get_playlist(const char *playlist,bool force,bool create_
 // ****************************************************************************************
 // 
 // in use in main line 3580
-//  update show result from db from search string
+//  update update result from db from search string
 //
 // ****************************************************************************************
 
@@ -3294,7 +3300,9 @@ void tidal_class::process_object_tidal_search_result(json_value* value, int dept
     } else if (strcmp(value->u.object.values[x].name , "type" )==0) {
       tidal_process_type=true;
     }
-    process_tidal_search_result(value->u.object.values[x].value, depth+1,x);
+    if (!stopSearch.load()) {
+      process_tidal_search_result(value->u.object.values[x].value, depth+1,x);      
+    }
   }  
 }
 
@@ -3313,8 +3321,12 @@ void tidal_class::process_array_tidal_search_result(json_value* value, int depth
   }
   length = value->u.array.length;
   //printf("array found\n");
-  for (x = 0; x < length; x++) {
-    process_tidal_search_result(value->u.array.values[x], depth, x);
+  // not stop flag
+  if (!stopSearch.load()) {
+    for (x = 0; x < length; x++) {
+      if (stopSearch.load()) break;
+      process_tidal_search_result(value->u.array.values[x], depth, x);
+    }
   }
 }
 
@@ -3327,7 +3339,7 @@ void tidal_class::process_array_tidal_search_result(json_value* value, int depth
 // ****************************************************************************************
 
 
-void tidal_class::process_tidal_search_result(json_value* value, int depth,int x) {
+int tidal_class::process_tidal_search_result(json_value* value, int depth,int x) {
     char tempname[1024];
     int n;
     int dircreatestatus;
@@ -3351,9 +3363,15 @@ void tidal_class::process_tidal_search_result(json_value* value, int depth,int x
     static int numberOfTracks;
 
     std::ofstream myfile;
+   
+    if (value == NULL) return(0);
 
-    if (value == NULL) return;
-    if (tidal_stop_loader_thread) return;
+    // stop flag
+    if (stopSearch.load()) {
+      printf("Tidal search stopped\n");
+      return -1;
+    }
+
     if (value->type != json_object) {
       //print_depth_shift(depth);
     }
@@ -3524,6 +3542,7 @@ void tidal_class::process_tidal_search_result(json_value* value, int depth,int x
         break;
     }
     if (antal>0) antalplaylists=antal-1; else antalplaylists=0;
+    return(1);
 }
 
 
@@ -3544,6 +3563,19 @@ std::string getArtistName(const std::string& json) {
     return "";
   return json.substr(start, end - start);
 }
+
+
+// ****************************************************************************************
+//
+// used by curl to stop process.
+//
+// ****************************************************************************************
+
+static int progressCallback(void* userdata,curl_off_t, curl_off_t,curl_off_t, curl_off_t) {
+    auto* stop = static_cast<std::atomic<bool>*>(userdata);
+    return stop->load() ? 1 : 0;
+}
+
 
 // ****************************************************************************************
 //
@@ -3651,6 +3683,12 @@ int tidal_class::opdatere_tidal_oversigt_searchtxt_online(char *keybuffer,int ty
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     // ask libcurl to use TLS version 1.3 or later
     // curl_easy_setopt(curl, CURLOPT_SSLVERSION, (long)CURL_SSLVERSION_TLSv1_3);
+
+    // used to stop curl call
+    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, progressCallback);             // if break call progressCallback function.
+    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &stopSearch);
+
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, tidal_file_write_data);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, (char *) &response_string);
     curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);

@@ -19,6 +19,7 @@
 
 #include "renderer.h"
 #include "utility.h"
+#include "readjpg.h"
 #include "myctrl_torrent.h"
 // #include "myctrl_glprint.h"
 
@@ -26,6 +27,7 @@ extern char configmysqluser[256];                              // /mythtv/mysql 
 extern char configmysqlpass[256];                              //
 extern char configmysqlhost[256];                              //
 extern Renderer renderer;
+extern int menu_icon_over;
 namespace lt = libtorrent;
 
 using namespace std;
@@ -36,7 +38,9 @@ extern GLuint torrent_background;
 extern GLuint _textureclose; 	                  // close icon
 extern GLuint _textureloadfile;
 extern FILE *logfile;                           // global logfile
+
 extern GLuint _texturemusicplayer;
+
 extern bool do_show_torrent_options_move;
 extern float do_move_torrent_file_now_done;               // is it running now
 extern std::string do_show_load__torrent_file_string;
@@ -44,6 +48,7 @@ extern std::string do_show_load__torrent_file_string;
 extern MFont myfont_torrent_overskrift;
 extern MFont myfont;
 extern MFont myfont_torrent_list;
+extern MFont myfont_torrent_options;
 
 // ****************************************************************************************
 //
@@ -427,7 +432,7 @@ void torrent_loader::update_progress() {
           h.set_upload_limit(1);
           lt::torrent_status status = h.status();
 
-          // cout << "Peers: " << status.num_peers << " Seeds: " << status.num_seeds <<  " State: " << status.state << " Error: " << status.errc.message() << "\n";
+          cout << "Peers: " << status.num_peers << " Seeds: " << status.num_seeds <<  " State: " << status.state << " Error: " << status.errc.message() << "\n";
 
           torrent_list.at(tnr).is_finished = status.is_finished;
           torrent_list.at(tnr).progress = status.progress * 100;
@@ -844,7 +849,11 @@ void torrent_loader::show_file_move() {
   int yof=400;
   int xxof=0;
   float procentdone=0.0f;
-  renderer.AddTextureRect(0,_texturemusicplayer, xpos+225, ypos, 400, 250,1,1,1,1);
+  static GLuint options_texture_background=0;
+  if (options_texture_background==0) {
+    options_texture_background=loadTexture((char *) "/opt/mythtv-controller/images/torrent_info_background_texture.png");
+  }
+  renderer.AddTextureRect(0,options_texture_background, xpos+225, ypos, 400, 250,1,1,1,1);
   procentdone=do_move_torrent_file_now_done/torrent_list[edit_line_nr].total_wanted;
   for(int xx=0;xx<(procentdone*100)/2;xx++) {
     // manger blank hvid box som texture i stedet for _texturemusicplayer
@@ -852,9 +861,6 @@ void torrent_loader::show_file_move() {
     xxof=xx*7;
   } 
 }
-
-
-
 
 // ****************************************************************************************
 //
@@ -869,14 +875,18 @@ void torrent_loader::show_move_options() {
   std::string showtxt;
   int xof=300;
   int yof=400;
-  renderer.AddTextureRect(0,_texturemusicplayer, 420, 290, 150, 150,1,1,1,1);
+  static GLuint options_texture_background=0;
+  if (options_texture_background==0) {
+    options_texture_background=loadTexture((char *) "/opt/mythtv-controller/images/torrent_info_background_texture.png");
+  }
+  renderer.AddTextureRect(0,options_texture_background, 420, 290, 150, 150,1,1,1,1);
+  renderer.AddText(&myfont_torrent_options,420, 294 ,"Move Ops.",1,1,1,1);
   for (int n=0;n<3;n++) {
     showtxt=fmt::format(" {:.25} ", options_text[n]);
     if (n==torrent_info_move_line_nr) renderer.AddText(&myfont,450, 350 + (n*18),showtxt,0.5,0.8,0.2,1);
     else renderer.AddText(&myfont,450, 350 + (n*18),showtxt,1,1,1,1);
   }
 }
-
 
 
 // ****************************************************************************************
@@ -892,9 +902,13 @@ void torrent_loader::show_torrent_options() {
   std::string showtxt;
   int xof=300;
   int yof=400;
-  
-  renderer.AddTextureRect(40,_texturemusicplayer, 626, 300, 100, 200,1,1,1,1);
-  for (int n=0;n<3;n++) {
+  static GLuint backtexture=0;
+  if (backtexture==0) {
+    backtexture=loadTexture ((char *) "/opt/mythtv-controller/images/torrent_info_background_texture.png");
+  }
+  renderer.AddTextureRect(40,backtexture, 620, 290, 130, 140,1,1,1,1);
+  renderer.AddText(&myfont_torrent_options,626, 314 ,"Operation",1,1,1,1);
+  for (int n=0;n<4;n++) {
     showtxt=fmt::format(" {:.25} ", options_text[n]);
     if (n==torrent_info_line_nr) 
       renderer.AddText(&myfont,650, 350 + (n*18),showtxt,0.2,0.8,0.2,1);
@@ -904,13 +918,9 @@ void torrent_loader::show_torrent_options() {
 }
 
 
-
-
-
-
 //  ****************************************************************************************
 //
-//
+//  make size format in kb/mb osv.,
 //
 //  ****************************************************************************************
 
@@ -948,16 +958,23 @@ void torrent_loader::show_torrent_oversigt(int sofset,int key_selected) {
   // background
   renderer.AddTextureRect(0,torrent_background, 200, 100, 1300, 975,1,1,1,1);
   // close
-  renderer.AddTextureRect(40,_textureclose, 726, 950, 188, 81,1,1,1,1);
-  // load file
-  renderer.AddTextureRect(41,_textureloadfile, 188+30, 81+40, 188, 81,1,1,1,1);
+  if (menu_icon_over==40)
+    renderer.AddTextureRect(40,_textureclose, 726, 950, 188, 81,1,1,1,1);
+  else
+    renderer.AddTextureRect(40,_textureclose, 726, 950, 188, 81,1,1,1,0.8f);
+  // load file icon
+  if (menu_icon_over==41)
+    renderer.AddTextureRect(41,_textureloadfile, 188+30, 81+40, 188, 81,1,1,1,1);
+  else
+    renderer.AddTextureRect(41,_textureloadfile, 188+30, 81+40, 188, 81,1,1,1,0.8f);
+
    // list of torrent running status.
   renderer.AddText(&myfont_torrent_overskrift,670, 200 ,"Torrent progress status.",1,1,1,1);
   int tconections=0;
   for (int n=0;n<torrent_list.size();n++) tconections = tconections + torrent_list[n].num_connections;
   std::string tempstr = fmt::format("Total connections : {}",tconections);
   renderer.AddText(&myfont,750, 230 ,tempstr,1,1,1,1);
-  renderer.AddText(&myfont_torrent_overskrift,450, 350 ,"Name.                                                               Progress.                      Status.",1,1,1,1);
+  renderer.AddText(&myfont_torrent_overskrift,350, 350 ,"Name.                                                               Progress.                      Status.",1,1,1,1);
   for (int n=0;n<TORRENT_ANTAL-1;n++) {
     if (n<torrent_list.size()) {
       std::string torrent_name = torrent_list.at(n).torrent_name;
@@ -983,7 +1000,7 @@ void torrent_loader::show_torrent_oversigt(int sofset,int key_selected) {
         showtxt = no_torrent_text[0];
       }
     } else showtxt = no_torrent_text[0];
-    renderer.AddText(&myfont_torrent_list,450, 400 + (n*18) ,showtxt,1,1,1,1);
+    renderer.AddText(&myfont_torrent_list,350, 400 + (n*18) ,showtxt,1,1,1,1);
   }
   coursornow(-70,528-((edit_line_nr)*18),0);
 }
