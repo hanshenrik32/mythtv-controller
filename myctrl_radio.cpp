@@ -17,8 +17,9 @@
 #include <iostream>
 #include <jsoncpp/json/json.h>
 #include <fstream>
+#include <filesystem>
 
-#include "/opt/mythtv-controller/fmodstudioapi20311linux/api/core/inc/fmod_common.h"
+#include "/opt/mythtv-controller/fmodstudioapi20400linux/api/core/inc/fmod_common.h"
 
 #include "renderer.h"
 #include "myctrl_readwebfile.h"
@@ -146,6 +147,7 @@ int radiostation_class::load_radio_stations_gfx() {
   GLuint texture;  
   std::string tmpfilename;
   std::string gfxfilename;
+  std::string check_file="";
   char resl[200];
   FILE *filhandle;
   try {
@@ -166,6 +168,22 @@ int radiostation_class::load_radio_stations_gfx() {
         tmpfilename = tmpfilename + get_station_name(i);
         tmpfilename = tmpfilename + ".png";      
         if (file_exists(tmpfilename.c_str())) {		// den har et navn samt gfx filen findes.
+
+          /*
+          check_file = "covert '";
+          check_file = check_file + tmpfilename;
+          check_file = check_file + "' -colorspace sRGB -type TrueColor 'PNG24:";
+          check_file = check_file + tmpfilename;
+          check_file = check_file + "'";
+          int oscall_result=do_system_call(check_file);
+          printf("Return value is %d\n ",oscall_result);
+          if (oscall_result==0) {
+           printf("Return value OK. ");
+          }
+          */
+          
+          // " convert input.png -colorspace sRGB -type TrueColor PNG24:input.png
+
           texture=loadTexture ((char *) tmpfilename.c_str());                                 // load texture
           set_texture(i,texture);                         		            // save it in radio station struct
           stack[i].gfxfilename=(char *) get_station_name(i);      // update station gfxfilename to station name
@@ -397,8 +415,20 @@ int radiostation_class::radio_download_image(char *imgurl,char *filename) {
         if(res != CURLE_OK) {
           // fprintf(stderr, "%s\n", curl_easy_strerror(res));
         }
-      }
-      catch (...) {
+        std::string check_file;
+        if (res == CURLE_OK) {
+          check_file = "/usr/bin/convert '";
+          check_file = check_file + filename;
+          check_file = check_file + "' -colorspace sRGB -type TrueColor 'PNG24:";
+          check_file = check_file + filename;
+          check_file = check_file + "'";
+          int oscall_result=do_system_call(check_file);
+          // printf("Return value is %d\n ",oscall_result);
+          if (oscall_result==0) {
+            printf("convert call fault. ");
+          }
+        }
+      } catch (...) {
         printf("Error write file.\n");
       }
       curl_easy_cleanup(curl);
@@ -427,6 +457,7 @@ int radiostation_class::load_radio_stations_from_json_file() {
   int antal_in_db=0;
   int return_code;
   bool fundet=false;
+  int exitCode;
   char downloadfilename[8192];
   std::string downloadfilenamelong;
   std::string downloadfilenamelong_out;
@@ -537,30 +568,47 @@ int radiostation_class::load_radio_stations_from_json_file() {
             char filenamepath[1024];
             std::string popenstring="/usr/bin/convert '";
             popenstring = popenstring + downloadfilenamelong2;
+            /*
+            popenstring = popenstring + downloadfilenamelong2;
+            popenstring = popenstring +"' '";
+            popenstring = popenstring +"PNG32:";
+            popenstring = popenstring + downloadfilenamelong2;
+            popenstring = popenstring +"'";
+            */
             popenstring = popenstring + "' -resize 320x320^ -gravity center -extent 320x320 -crop 320x320+0+0 +repage ";
-            popenstring = popenstring + " -set colorspace RGB -type TrueColorAlpha -alpha set -bordercolor none -fill none -draw 'matte 0,0 floodfill' +repage '";
+            popenstring = popenstring + " -set colorspace RGB -type TrueColorAlpha -alpha set -bordercolor none -fill none +repage '";
             // popenstring = popenstring + " -set colorspace RGB -alpha set -bordercolor none -border 1 -fuzz 20% -fill none -draw 'matte 0,0 floodfill' -shave 1x1  -channel A -blur 0x1  -trim +repage -type TrueColorAlpha '";
             popenstring = popenstring + downloadfilenamelong_out;
             popenstring = popenstring + "' 2> /dev/null";
-            f = popen(popenstring.c_str(), "r");
-            if (f) {
-              fgets(filenamepath, 1024, f);
-              return_code=pclose(f);
-            }
-            if (return_code==0) {
-              downloadfilenamelong3 = downloadfilename;
-              popenstring="/usr/bin/convert ";
-              popenstring=popenstring + downloadfilenamelong_out;
-              popenstring=popenstring + R"delim( \( +clone -alpha transparent -fill white -draw "roundrectangle 0,0 320,320 10,10" \) -alpha set -compose DstIn -composite /opt/mythtv-controller/images/radiostations/)delim";
-              size_t pos=(downloadfilenamelong3.find_last_of('.'));
-              std::string onlyname=downloadfilenamelong3.substr(0, pos);
-              if (onlyname.length()>0) {
-                popenstring=popenstring + onlyname;
-                popenstring=popenstring + "_r.png";
-                f = popen(popenstring.c_str(), "r");
-                if (f) {
-                  fgets(filenamepath, 1024, f);
-                  return_code=pclose(f);
+
+            std::error_code ec;
+            if (std::filesystem::file_size(downloadfilenamelong2,ec)>0) {
+              f = popen(popenstring.c_str(), "r");
+              if (f) {
+                fgets(filenamepath, 1024, f);
+                return_code=pclose(f);
+              }
+
+              if (return_code>0) {
+                exitCode = WEXITSTATUS(return_code);
+                printf("ImageMagic - Convert exit code %d \n",return_code);
+              }
+
+              if (return_code==0) {
+                downloadfilenamelong3 = downloadfilename;
+                popenstring="/usr/bin/convert ";
+                popenstring=popenstring + downloadfilenamelong_out;
+                popenstring=popenstring + R"delim( \( +clone -alpha transparent -fill white -draw "roundrectangle 0,0 320,320 10,10" \) -alpha set -compose DstIn -composite /opt/mythtv-controller/images/radiostations/)delim";
+                size_t pos=(downloadfilenamelong3.find_last_of('.'));
+                std::string onlyname=downloadfilenamelong3.substr(0, pos);
+                if (onlyname.length()>0) {
+                  popenstring=popenstring + onlyname;
+                  popenstring=popenstring + "_r.png";
+                  f = popen(popenstring.c_str(), "r");
+                  if (f) {
+                    fgets(filenamepath, 1024, f);
+                    return_code=pclose(f);
+                  }
                 }
               }
             }
@@ -607,7 +655,7 @@ int radiostation_class::opdatere_radio_oversigt() {
   int land;
   bool online;
   //gotoxy(10,13);
-  //printf("Opdatere radio oversigt fra database. type %d \n",radiosortorder);  
+  // printf("Opdatere radio oversigt fra database. type %d \n",radiosortorder);  
   sqlselect_str ="select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 order by popular desc,name";
   try {
     conn=mysql_init(NULL);
@@ -744,9 +792,9 @@ int radiostation_class::opdatere_radio_oversigt(int radiosortorder) {
     int land;
     bool online;
     //gotoxy(10,13);
-    //printf("Opdatere radio oversigt fra database. type %d \n",radiosortorder);
+    printf("Opdatere radio oversigt fra database. type %d \n",radiosortorder);
     bool do_sqlite=false;
-    if (radiosortorder==0)			// start order default
+    if (radiosortorder==0)			// start order default (order by popular desc,name)
       sqlselect_str = "select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 order by popular desc,name";
     else if (radiosortorder==28)		// bit rate
       sqlselect_str = "select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 order by bitrate desc,popular desc,name";
@@ -754,8 +802,11 @@ int radiostation_class::opdatere_radio_oversigt(int radiosortorder) {
       sqlselect_str = "select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 order by landekode desc,popular desc,name";
     else if (radiosortorder==19)		// mest hørt
       sqlselect_str = "select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 order by lastplayed desc,popular desc,name";
-    else 					// ellers efter art
+    else if (radiosortorder==20)    // efter art
       sqlselect_str = fmt::format("select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 and art={} order by popular desc,name",radiosortorder);
+    else // if (radiosortorder>0) + < 20 // efter art
+      sqlselect_str = fmt::format("select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 and art={} order by popular desc,name",radiosortorder);
+      // sqlselect_str = "select name,stream_url,homepage,art,beskriv,gfx_link,intnr,bitrate,online,landekode from radio_stations where aktiv=1 and online=1 order by lastplayed desc,popular desc,name";
     try {
       conn=mysql_init(NULL);
       // Connect to database
@@ -822,6 +873,8 @@ void radiostation_class::drawcover(int x, int y, int w, int h, GLuint textureId,
   }
 };
 
+
+
 // *************************************************************************************
 //
 // draw all items for radio
@@ -829,88 +882,63 @@ void radiostation_class::drawcover(int x, int y, int w, int h, GLuint textureId,
 // *************************************************************************************
 
 
-
 void radiostation_class::draw_radio_item1(float x,float y,int ii,GLuint normal_icon,GLuint empty_icon,int stream_key_selected,float introProgress) {
-    if (ii < 0 || ii >= static_cast<int>(stack.size()))
-        return;
-    float p = std::clamp(introProgress, 0.0f, 1.0f);
-    if (p <= 0.0f)
-        return;
-    auto& station = stack[ii];
-    // ---- LOAD TEXTURE ----------------------------------------
-    if (!station.gfxfilename.empty() && station.textureId == 0 && !station.gfx_loaded) {
-        if (file_exists(station.gfxfilename.c_str())) {
-            station.textureId = loadTexture(
-                const_cast<char*>(station.gfxfilename.c_str())
-            );
-            station.gfx_loaded = (station.textureId != 0);
-        }
+  if (ii < 0 || ii >= static_cast<int>(stack.size()))
+    return;
+  float p = std::clamp(introProgress, 0.0f, 1.0f);
+  if (p <= 0.0f)
+    return;
+  auto& station = stack[ii];
+  // ---- LOAD TEXTURE ----------------------------------------
+  if (!station.gfxfilename.empty() && station.textureId == 0 && !station.gfx_loaded) {
+    if (file_exists(station.gfxfilename.c_str())) {
+      station.textureId = loadTexture(const_cast<char*>(station.gfxfilename.c_str()));
+      station.gfx_loaded = (station.textureId != 0);
     }
-
-    GLuint texture = station.textureId;
-
-    if (texture == 0)
-        texture = normal_icon ? normal_icon : empty_icon;
-
-    // ---- INTROANIMATION --------------------------------------
-    // Glid 60 pixels op med blød opbremsning.
-    float remaining = 1.0f - p;
-
-    float animatedY =
-        y + 60.0f * remaining * remaining * remaining;
-
-    // 85 % -> ca. 103 % -> 100 %.
-    const float overshoot = 2.6f;
-    float u = p - 1.0f;
-
-    float backEase =
-        1.0f +
-        (overshoot + 1.0f) * u * u * u +
-        overshoot * u * u;
-
-    float scale = 0.85f + 0.15f * backEase;
-
-    // Fade ind.
-    float alpha = std::clamp(p / 0.4f, 0.0f, 1.0f);
-    alpha = alpha * alpha * (3.0f - 2.0f * alpha);
-
-    // Behold din eksisterende markering.
-    bool selected = (ii == selected_icon_in_view);
-
-    float baseSize = selected ? 180.0f : 170.0f;
-    float size = baseSize * scale;
-
-    // Skalér omkring coverets centrum.
-    float coverX = x + 20.0f + (baseSize - size) * 0.5f;
-    float coverY = animatedY + 20.0f
-                 + (baseSize - size) * 0.5f;
-
-    renderer.AddTextureRect(
-        ii + 100,
-        texture,
-        coverX,
-        coverY,
-        size,
-        size,
-        1.0f, 1.0f, 1.0f, alpha
-    );
-
-    // ---- STATIONSNAVN ----------------------------------------
-    std::string text = fmt::format(
-        "{:^20}", station.station_name
-    );
-
-    // Behold dine eksisterende tekstplaceringer.
-    float textY = animatedY + (selected ? 200.0f : 210.0f);
-
-    renderer.AddText(
-        &myfont,
-        x + 20.0f,
-        textY,
-        text,
-        1.0f, 1.0f, 1.0f, alpha
-    );
+  }
+  GLuint texture = station.textureId;
+  if (texture == 0) texture = normal_icon ? normal_icon : empty_icon;
+  // ---- INTROANIMATION --------------------------------------
+  // Glid 60 pixels op med blød opbremsning.
+  float remaining = 1.0f - p;
+  float animatedY = y + 60.0f * remaining * remaining * remaining;
+  // 85 % -> ca. 103 % -> 100 %.
+  const float overshoot = 2.6f;
+  float u = p - 1.0f;
+  float backEase = 1.0f +(overshoot + 1.0f) * u * u * u + overshoot * u * u;
+  float scale = 0.85f + 0.15f * backEase;
+  // Fade ind.
+  float alpha = std::clamp(p / 0.4f, 0.0f, 1.0f);
+  alpha = alpha * alpha * (3.0f - 2.0f * alpha);
+  // Behold din eksisterende markering.
+  bool selected = (ii == selected_icon_in_view);
+  float baseSize = selected ? 180.0f : 170.0f;
+  float size = baseSize * scale;
+  // Skalér omkring coverets centrum.
+  float coverX = x + 20.0f + (baseSize - size) * 0.5f;
+  float coverY = animatedY + 20.0f + (baseSize - size) * 0.5f;
+  if (ii==radio_icon_over-100) {
+    renderer.AddTextureRect(ii + 100,texture,coverX,coverY,size,size,1.0f, 1.0f, 1.0f, 1.0f);
+  } else {
+    alpha=alpha-0.15f;
+    renderer.AddTextureRect(ii + 100,texture,coverX,coverY,size,size,1.0f, 1.0f, 1.0f, alpha);
+  }
+  // ---- STATIONSNAVN ----------------------------------------
+  std::string text = fmt::format("{:^20}", station.station_name);
+  // Behold dine eksisterende tekstplaceringer.
+  float textY = animatedY + (selected ? 200.0f : 210.0f);
+  renderer.AddText(&myfont,x + 20.0f,textY,text,1.0f, 1.0f, 1.0f, alpha);
 }
+
+
+
+
+// *************************************************************************************
+//
+// draw all items for radio (old version)
+//
+// *************************************************************************************
+
 
 void radiostation_class::draw_radio_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon, int stream_key_selected) {
   std::string temprgtxt;
@@ -955,7 +983,7 @@ void radiostation_class::draw_radio_item(int x, int y,int ii,GLuint normal_icon,
 //
 // *********************************************************************************************
 
-void radiostation_class::show_radio_oversigt1(GLuint normal_icon,GLuint normal_icon_mask,GLuint back_icon,GLuint dirplaylist_icon,int _mangley) {
+void radiostation_class::show_radio_oversigt(GLuint normal_icon,GLuint normal_icon_mask,GLuint back_icon,GLuint dirplaylist_icon,int _mangley) {
   if (itemsPerRow <= 0 || rowHeight <= 0 || viewHeight <= 0)
     return;
   // ---- KINETIC SCROLL ---------------------------------------
@@ -1025,7 +1053,7 @@ void radiostation_class::show_radio_oversigt1(GLuint normal_icon,GLuint normal_i
     int index = firstIndex + i;
     int col = i % itemsPerRow;
     int row = i / itemsPerRow;
-    float x = startX + col * itemWidth + 40.0f;
+    float x = startX + col * itemWidth + 20.0f;
     float y = startY + row * rowHeight - subOff - 20.0f;
     float progress = 1.0f;
     if (!radioIntroFinished) {
@@ -1069,7 +1097,13 @@ void radiostation_class::show_radio_oversigt1(GLuint normal_icon,GLuint normal_i
 }
 
 
+// ***********************************************************************************
+//
+// not in use
+//
+// ***********************************************************************************
 
+/*
 bool radiostation_class::show_radio_oversigt(GLuint normal_icon,GLuint normal_icon_mask,GLuint back_icon,GLuint dirplaylist_icon,int _mangley) {
   int buttonsizex=164;  
   int buttonsizey=164;  
@@ -1124,3 +1158,73 @@ bool radiostation_class::show_radio_oversigt(GLuint normal_icon,GLuint normal_ic
   }
   return(1);
 }
+
+*/
+
+
+
+
+// *********************************************************************************************
+//
+// Show radio options
+//
+// *********************************************************************************************
+
+std::string radiostation_class::show_radio_options() {
+  int i=0;
+  int xpos=0;
+  int ypos=0;
+  char filenamepath[1025];
+  std::string filename="";
+  std::string sqlselect;
+  MYSQL *conn;
+  MYSQL_RES *res;
+  MYSQL_ROW row;
+  int type_antal=0;
+  if (hent_radio_types==false) {
+    hent_radio_types=true;
+    sqlselect="SELECT typename,radiotypes.art,count(radio_stations.art) FROM `radiotypes`,radio_stations where radiotypes.art=radio_stations.art or radiotypes.art=0 and radio_stations.online=1 group by (radiotypes.art)";
+    conn=mysql_init(NULL);
+    // Connect to database
+    if (conn) {
+      if (mysql_real_connect(conn, configmysqlhost,configmysqluser,configmysqlpass, "mythtvcontroller", 0, NULL, 0)) {
+        mysql_query(conn,"set NAMES 'utf8'");
+        res = mysql_store_result(conn);
+        mysql_query(conn,sqlselect.c_str());
+        res = mysql_store_result(conn);
+        while (((row = mysql_fetch_row(res)) != NULL) && (i<radiooptionsmax)) {
+          strcpy(radiosortopt[i].radiosortopt,row[0]);
+          radiosortopt[i].radiosortoptart=atoi(row[1]);
+          radiosortopt[i].antal=atoi(row[2]);
+          i++;
+        }
+        type_antal=i;
+      }
+    }
+  }
+
+  if (type_antal==0) 
+    return("");
+  hent_radio_types=false;
+  selected_icon_in_view=1;
+  std::string statation_type_list="/usr/bin/zenity --list --print-column=1 --title='Station types' --radiolist --column='Vælg' --column='Type' --column='Antal' --width=600 --height=400 ";
+  i=0;
+  statation_type_list=statation_type_list + fmt::format("'{}' '{}' '{}' " ,28,"bit rate ",0);
+  statation_type_list=statation_type_list + fmt::format("'{}' '{}' '{}' " ,27,"land kode ",0);
+  statation_type_list=statation_type_list + fmt::format("'{}' '{}' '{}' " ,20,"type/art ",0);
+  while(i<type_antal-1) {
+    statation_type_list=statation_type_list + fmt::format("'{}' '{}' '{}' ",radiosortopt[i].radiosortoptart,radiosortopt[i].radiosortopt,radiosortopt[i].antal);
+    i++;
+  }
+  FILE *f = popen(statation_type_list.c_str(), "r");
+  fgets(filenamepath, 1024, f);
+  if (!(f)) {
+    return "";
+  }
+  fclose(f);
+  if (strlen(filenamepath)>0) {
+    filename = filenamepath;
+  }
+  return(filename);
+}
+

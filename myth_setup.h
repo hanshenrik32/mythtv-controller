@@ -2,6 +2,10 @@
 #define MYTV_SETUP
 
 #include <vector>
+// sound system
+#include "/opt/mythtv-controller/fmodstudioapi20400linux/api/core/inc/fmod.hpp"
+#include "/opt/mythtv-controller/fmodstudioapi20400linux/api/core/inc/fmod_errors.h"
+
 
 const int MAXPRGLIST_ANTAL=200;
 const int MAXCHANNEL_ANTAL=400;
@@ -115,6 +119,8 @@ void show_setup_tema();
 void show_setup_network();
 void show_setup_font(int aktiv);
 void show_setup_keys();
+void show_setup_wifi();
+void show_setup_about();
 void show_setup_tv_graber(int startofset);
 void show_setup_rss(unsigned int startofset);                                   // rss reader setup
 void show_wlan_networks(int valgtnr);
@@ -126,5 +132,42 @@ void getLevels();
 void render_uv();
 
 void select_exe_functions_keys_name();
+std::string select_language();
+std::string select_system_resolution();
+std::string select_screen_timeout();
+std::string select_screen_mode();
+std::string select_sound_output_device();
+bool SetOutputDevice(FMOD::System* system, int deviceId);    
+std::string select_exe_file();
+
+class ip_info {
+  public:
+    std::string network_name;
+    std::string network_ip;
+};
+
+// sound device info struct
+
+struct outputdevices_struct {
+  int id=-1;
+  std::string outputdevice_name="";
+  int sampleRate=0;
+  FMOD_SPEAKERMODE speakerMode = FMOD_SPEAKERMODE_DEFAULT;
+  int channels=0;
+};
+
+// fmod settings class.
+
+class fmod_control {
+  private:
+    int numbersofsoundsystems=0;
+  public:
+    std::vector<outputdevices_struct> fmod_outputdevices;
+    FMOD_SPEAKERMODE speakerMode = FMOD_SPEAKERMODE_DEFAULT;
+    std::vector<std::string> fmod_plugins;                         // fmod plugins
+    std::string outputdevices;
+    int outputdevices_id;
+};
+
 
 #endif

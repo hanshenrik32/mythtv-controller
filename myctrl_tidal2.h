@@ -5,6 +5,10 @@
 #include <GL/gl.h>
 #include <GL/glu.h>
 #include <vector>
+#include <atomic>
+#include <thread>
+
+
 #include "json-parser/json.h"
 
 // web server
@@ -105,15 +109,14 @@ class tidal_class {
     int antal;					                       	                            // Antal songs in playlist
     int antal_search;                                 	                    // Antal songs in playlist search
     int antalplaylists_search;
-    int antalplaylists;                                                     // antal playlist in view
-    bool tidal_is_playing;                                                // do we play ?
+    int antalplaylists;                                                     // antal playlist in view    
     bool tidal_is_pause;                                                  // do we pause
 
     // used by opdatere_tidal_oversigt_searchtxt_online to process search json result file
     void process_object_tidal_search_result(json_value* value, int depth);
     void process_array_tidal_search_result(json_value* value, int depth);
     // used by opdatere_tidal_oversigt_searchtxt_online to process search json result file
-    void process_tidal_search_result(json_value* value, int depth,int x);
+    int process_tidal_search_result(json_value* value, int depth,int x);
     // process_tidal_search_result is used in opdatere_tidal_oversigt_searchtxt_online
     // json parser subs.
     void process_value_token(json_value* value, int depth,int x);
@@ -125,27 +128,29 @@ class tidal_class {
     void process_array(json_value* value, int depth);
 
     int tidal_get_artists_all_albums(char *artistid,bool force,bool create_db_records,bool search_artist_name);
-    int update_song_playcount(const char *playpath);
-    void drawcover(int x, int y, int w, int h, GLuint textureId, GLuint textureId2,int id,Color4 c,int stream_key_selected);
+    int update_song_playcount(const char *playpath);    
+    void drawcover(int x, int y, int w, int h, GLuint textureId, GLuint textureId2,int id, int stream_key_selected,Color4 color);
+    void convert_m4a_to_flac(char *path,int tidalknapnr);
   public:
-
-    std::string tiddl_path="";                 // ="~/.local/bin/tiddl"; path is found by function run_tidal_dl()
+    std::atomic<bool> stopSearch{false};                                                      // stop search flag
+    std::string loading_search_string;                                                        // used for loading status in search
+    bool tidal_is_playing;                                                                    // do we play ?
+    int tidal_icon_over=0;                                                                    // used for mouse over
+    std::string tiddl_path="";                                                                // ="~/.local/bin/tiddl"; path is found by function run_tidal_dl()
     int setup_select_linie=0;
-    bool tidal_stop_loader_thread=false;
+    // bool tidal_stop_loader_thread=false;
     std::string tidal_email="name@mail.com";
     std::string tidal_password="password";
-    int tidal_playingnr=-1;                            // make it private later
+    int tidal_playingnr=-1;                                                                   // make it private later
     int selected_icon_in_view=1;
-    char tidaltoken[512];                                                 // access_token
-    bool do_setup_tidal_start_entry;                                            // show tidal start id entrys
-    bool do_update_tidal_start_entry;                                           // do the udpate and save / load settings
-
-    std::vector<std::string> tidal_start_playlist_array;                       // vector for start overview id's
+    char tidaltoken[512];                                                                     // access_token
+    bool do_setup_tidal_start_entry;                                                          // show tidal start id entrys
+    bool do_update_tidal_start_entry;                                                         // do the udpate and save / load settings
+    std::vector<std::string> tidal_start_playlist_array;                                      // vector for start overview id's
     std::string show_update_process_string;
     std::string show_update_process_artist;
-
     bool search_loaded;
-    bool gfx_loaded;			                                                  // gfx_loaded = true then gfx is loaded
+    bool gfx_loaded;			                                                                    // gfx_loaded = true then gfx is loaded
     bool startplay;
     bool texture_loaded;
     bool reset_amin_in_viewer();
@@ -212,12 +217,12 @@ class tidal_class {
     int itemsPerRow = 8;
     int rowHeight   = 198;
     int itemWidth   = 198;
-    int startX = 20;
+    int startX = 10;
     int startY = 60;
     int viewHeight = 978;  // 780;
     // end new scroll vars
     // search vars
-    int search_startX = 20;
+    int search_startX = 10;
     int search_startY = 60+180;
     int search_viewHeight = 660;
     tidal_class();
@@ -335,27 +340,18 @@ class tidal_class {
 
     void onScroll(float delta) { scrollVel += delta * accel; }
 
-    void draw_tidal_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon, int stream_key_selected);
+    // void draw_tidal_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon, int stream_key_selected);
+    // void show_tidal_oversigt(GLuint normal_icon,GLuint song_icon,GLuint empty_icon,GLuint backicon,int sofset,int stream_key_selected);
     void draw_tidal_search_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon, int stream_key_selected);
-    void show_tidal_oversigt(GLuint normal_icon,GLuint song_icon,GLuint empty_icon,GLuint backicon,int sofset,int stream_key_selected);
     void show_tidal_search_oversigt(GLuint normal_icon,GLuint song_icon,GLuint empty_icon,GLuint backicon,int sofset,int stream_key_selected,std::string searchstring);
-
     int update_playlist_playcount(const char *playid);
-    void convert_m4a_to_flac(char *path,int tidalknapnr);
-
-
     int antal_in_playlist() { return tidal_aktiv_song.size(); }
-
     int delete_stack_element(int nr);
-
-    void drawcover(int x, int y, int w, int h, GLuint textureId, GLuint textureId2,int id, int stream_key_selected);
-
-
     bool tidalIntroStarted = false;
     bool tidalIntroFinished = false;
     float tidalIntroScrollStart = 0.0f;
     std::chrono::steady_clock::time_point tidalIntroStart;
-    void draw_tidal_item1(float x, float y, int ii,GLuint normal_icon,GLuint empty_icon,int stream_key_selected,float introProgress = 1.0f);
+    void draw_tidal_item(float x, float y, int ii,GLuint normal_icon,GLuint empty_icon,int stream_key_selected,float introProgress = 1.0f);
     void show_tidal_oversigt1(GLuint normal_icon,GLuint song_icon,GLuint empty_icon,GLuint backicon,int sofset,int stream_key_selected);
 
 };
@@ -365,3 +361,4 @@ class tidal_class {
 int tidal_sqldb_callback(void *data, int argc, char **argv, char **azColName);
 bool checkartistdbexist();
 std::string getArtistName(const std::string& json);
+void drawLinesOfTextfont(MFont *font,const std::string& text, float x, float y, float scale,int maxWidth,int maxlines,int color,bool center);

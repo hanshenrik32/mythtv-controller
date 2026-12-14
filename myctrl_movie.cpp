@@ -305,6 +305,7 @@ film_oversigt_typem::film_oversigt_typem(unsigned int antal) {
   volume=100;
 }
 
+
 // ****************************************************************************************
 //
 // destructor
@@ -351,14 +352,22 @@ void film_oversigt_typem::frem60sec() {
   vlc_controller::frem60sec();
 }
 
-
-
+// ****************************************************************************************
+//
+// get movie length in ms
+//
+// ****************************************************************************************
 
 
 long film_oversigt_typem::get_movie_length_ms() {
   return(vlc_controller::get_length_in_ms());
 }
 
+// ****************************************************************************************
+//  
+// get movie position
+//
+// ****************************************************************************************
 
 long film_oversigt_typem::get_movie_pos() {
   return(vlc_controller::get_position());
@@ -460,6 +469,7 @@ int film_oversigt_typem::antal_audio_tracks() {
 
 bool film_oversigt_typem::SelectSubtitle(const std::string& search) {
   vlc_controller::SelectSubtitle(search);
+  return(true);
 }
 
 
@@ -479,7 +489,7 @@ int film_oversigt_typem::GetAudioTracks() {
 
 // ****************************************************************************************
 //
-// Return true if movie is playing
+// Return true if movie is playing (by vlc)
 //
 // ****************************************************************************************
 
@@ -573,7 +583,11 @@ void film_oversigt_typem::vlsupdateTexture() {
 }
 
 
+// *******************************************************************
+//
 // show video frams (playback texture)
+//
+// *******************************************************************
 
 void film_oversigt_typem::show_vlc_frame(bool moviewindow) {
   if (moviewindow) {
@@ -1750,14 +1764,11 @@ int film_oversigt_typem::opdatere_film_oversigt() {
       firsttime=true;
     } else dbexist=false;
     if ((firsttime) || (forceupdate)) {
-
       if (forceupdate) {
         write_logfile(logfile,(char *) "Force update moviedb, delete all records in db");
         mysql_query(conn,"delete from videometadata");
         res = mysql_store_result(conn);
       }
-
-
       dirp=opendir(configmoviepath);
       if (dirp==NULL) {
         printf("No %s dir found \nOpen dir error \n",configmoviepath);
@@ -2367,7 +2378,7 @@ void movie_drawcover(int x, int y, int w, int h, GLuint textureId,int id,Color3 
 // ****************************************************************************************
 
 
-void film_oversigt_typem::draw_stream_search_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon, int stream_key_selected) {
+void film_oversigt_typem::draw_film_search_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon, int stream_key_selected) {
   // Baggrund
   std::string temprgtxt;
   std::string gfxfilename;
@@ -2408,11 +2419,11 @@ void film_oversigt_typem::draw_stream_search_item(int x, int y,int ii,GLuint nor
 
 // ****************************************************************************************
 //
-// Draw stream item
+// Draw stream item (in use)
 //
 // ****************************************************************************************
 
-void film_oversigt_typem::draw_stream_item1(float x,float y,int ii,GLuint normal_icon,GLuint empty_icon,int stream_key_selected,float introProgress) {
+void film_oversigt_typem::draw_film_item(float x,float y,int ii,GLuint normal_icon,GLuint empty_icon,int stream_key_selected,float introProgress) {
   if (ii < 0 || ii >= static_cast<int>(filmoversigt.size()))
     return;
   float progress = std::max(0.0f, std::min(introProgress, 1.0f));
@@ -2450,7 +2461,12 @@ void film_oversigt_typem::draw_stream_item1(float x,float y,int ii,GLuint normal
   float centerY = frameY + baseHeight * 0.5f;
   // Alle lag skaleres omkring samme centrum.
   auto drawLayer = [&](GLuint layerTexture,float layerX,float layerY,float layerWidth,float layerHeight) {
+    if (ii==film_icon_over-100) {
+      renderer.AddTextureRect(ii + 100,layerTexture,centerX + (layerX - centerX) * scale,centerY + (layerY - centerY) * scale,layerWidth * scale,layerHeight * scale,1.0f, 1.0f, 1.0f, 1.0f);
+    } else {
+      alpha=alpha-0.15f;
       renderer.AddTextureRect(ii + 100,layerTexture,centerX + (layerX - centerX) * scale,centerY + (layerY - centerY) * scale,layerWidth * scale,layerHeight * scale,1.0f, 1.0f, 1.0f, alpha);
+    }
   };
   // DVD-baggrund.
   drawLayer(background,frameX,frameY,baseWidth,baseHeight);
@@ -2484,7 +2500,7 @@ void film_oversigt_typem::draw_stream_item1(float x,float y,int ii,GLuint normal
 //
 // ****************************************************************************************
 
-
+/*
 void film_oversigt_typem::draw_stream_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon, int stream_key_selected) {
   // Baggrund
   std::string temprgtxt;
@@ -2520,7 +2536,7 @@ void film_oversigt_typem::draw_stream_item(int x, int y,int ii,GLuint normal_ico
   }
 }
 
-
+*/
 
 // **************************************************************************************************
 //
@@ -2583,21 +2599,19 @@ void film_oversigt_typem::show_film_search_oversigt(float _mangley,int filmnr) {
     int x = xof + col * itemWidth + 40;
     int y = screenTop - (row * rowHeight) + subOff - 40;
     if (index>7) { 
-      draw_stream_search_item( x, y, index-8, _defaultdvdcover, _defaultdvdcover, film_select_iconnr );
+      draw_film_search_item( x, y, index-8, _defaultdvdcover, _defaultdvdcover, film_select_iconnr );
     }
   }
   */
-  if (strcmp(keybuffer,"")!=0) {
-    printf("data in key buffer.\n");
-  }
+
   // ---- RENDER -----------------------------------------------
   for (int i = 0; i < visibleItems && (sofset+i) < filmoversigt.size();i++) {
     int index = sofset + i;
     int col = i % itemsPerRow;
     int row = i / itemsPerRow;
-    int x = startX + col * itemWidth + 40;
+    int x = startX + col * itemWidth + 20;
     int y = startY + row * rowHeight - subOff - 20;
-    draw_stream_search_item( x, y, index, _defaultdvdcover, _defaultdvdcover, film_select_iconnr );
+    draw_film_search_item( x, y, index, _defaultdvdcover, _defaultdvdcover, film_select_iconnr );
   }
 }
 
@@ -2611,7 +2625,7 @@ void film_oversigt_typem::show_film_search_oversigt(float _mangley,int filmnr) {
 
 
 
-void film_oversigt_typem::show_film_oversigt1(float _mangley,int filmnr) {
+void film_oversigt_typem::show_film_oversigt(float _mangley,int filmnr) {
   if (itemsPerRow <= 0 || rowHeight <= 0 || viewHeight <= 0)
     return;
   if (filmoversigt.empty()) {
@@ -2680,7 +2694,7 @@ void film_oversigt_typem::show_film_oversigt1(float _mangley,int filmnr) {
     int index = sofset + i;
     int col = i % itemsPerRow;
     int row = i / itemsPerRow;
-    float x = startX + col * itemWidth + 40.0f;
+    float x = startX + col * itemWidth;
     float y = startY + row * rowHeight - subOff - 20.0f;
     float progress = 1.0f;
     if (!filmIntroFinished) {
@@ -2692,15 +2706,19 @@ void film_oversigt_typem::show_film_oversigt1(float _mangley,int filmnr) {
       float delay = waveStep * waveDelay;
       progress = std::max(0.0f, std::min((elapsed - delay) / duration, 1.0f));
     }
-    draw_stream_item1(x,y,index,_defaultdvdcover,_defaultdvdcover,film_select_iconnr,progress);
+    draw_film_item(x,y,index,_defaultdvdcover,_defaultdvdcover,film_select_iconnr,progress);
   }
 }
 
 
 
+// **********************************************************************************
+//
 // old version
+//
+// **********************************************************************************
 
-void film_oversigt_typem::show_film_oversigt(float _mangley,int filmnr) {
+void film_oversigt_typem::show_film_oversigt1(float _mangley,int filmnr) {
   // ---- KINETIC SCROLL ---------------------------------------
   scrollVel *= friction;
   scrollPos += scrollVel;
@@ -2728,9 +2746,13 @@ void film_oversigt_typem::show_film_oversigt(float _mangley,int filmnr) {
     int index = sofset + i;
     int col = i % itemsPerRow;
     int row = i / itemsPerRow;
-    int x = startX + col * itemWidth + 40;
+    int x = startX + col * itemWidth + 10;
     int y = startY + row * rowHeight - subOff - 20;
-    draw_stream_item( x, y, index, _defaultdvdcover, _defaultdvdcover, film_select_iconnr );
+    draw_film_item( x, y, index, _defaultdvdcover, _defaultdvdcover, film_select_iconnr );
   }
 }
+
+
+
+
 

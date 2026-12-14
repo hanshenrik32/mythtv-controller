@@ -4,7 +4,6 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <mysql.h>
 #include <sys/types.h>                                    // listdir.c
 #include <dirent.h>
@@ -12,8 +11,16 @@
 #include <fmt/format.h>
 #include <iostream>
 #include <fmt/format.h>
-#include <filesystem>
 #include <algorithm>
+#include <filesystem>
+#include <functional>
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
 using namespace std;
 
@@ -28,18 +35,12 @@ using namespace std;
 #include "myth_saver.h"
 // #include "myctrl_glprint.h"
 
-// extern mFont font12;  // 12px font
-// extern mFont font18;  // 18px font
-// extern mFont font24;  // 24px font
-
 
 extern Renderer renderer;
-
 extern MFont myfont;
 extern MFont myfont2;
-
+extern MFont myfont_search_bar;
 extern GLuint playing_tidal_icon_texture;
-
 extern GLuint big_search_bar_playlist;                    // big search bar used by sporify search
 extern GLuint big_search_bar_track;                    // big search bar used by sporify search
 extern GLuint big_search_bar_albumm;                    // big search bar used by sporify search
@@ -57,6 +58,7 @@ extern GLuint _textureId_dir; 	                  // folder image
 
 
 extern char keybuffer[512];                     // keyboard buffer
+extern std::string keybuffer1;
 
 extern FILE *logfile;
 extern char debuglogdata[1024];
@@ -85,7 +87,7 @@ extern unsigned int musicoversigt_antal;
 extern int music_select_iconnr;
 extern int do_music_icon_anim_icon_ofset;
 extern GLuint _textureIdback1;
-extern GLuint _textureId28;
+// extern GLuint _textureId28;
 extern GLuint _textureId28_1;
 extern GLuint _textureId29_1;
 extern GLuint _textureIdloading;
@@ -179,43 +181,6 @@ unsigned int hent_parent_dir_id(int dirid) {
   return(returid);
 }
 
-
-// ****************************************************************************************
-//
-// check about cd cover to created from
-// return fundetnavn variable hvis det er fundet.
-//
-// ****************************************************************************************
-
-int findcoverfile(char *path,char *fundetnavn) {
-  int n=0;
-  bool fundet=false;
-  std::string filepath=path;
-  std::vector <string> filename;
-  filename.push_back("Front.jpg");
-  filename.push_back("front.jpg");
-  filename.push_back("cover.jpg");
-  filename.push_back("Cover.jpg");
-  filename.push_back("Folder.jpg");
-  filename.push_back("folder.jpg");
-  filename.push_back("thumbnail.jpg");
-  filename.push_back("Thumbnail.jpg");
-  filename.push_back("cover.png");
-  while(!(fundet) && (n<filename.size())) {
-    filepath=filepath + "/";			// add next filetype to test for
-    filepath=filepath + filename[n];
-    if (file_exists(filepath.c_str())) fundet=true;
-    n++;
-  }
-  // return file exist tested path
-  if (fundet) {
-    strcpy(fundetnavn,filepath.c_str());
-    return(1);
-  } else {
-    strcpy(fundetnavn,"");
-    return(0);
-  }
-}
 
 // ****************************************************************************************
 //
@@ -409,6 +374,11 @@ void get_music_pick_playlist(long find_dir_id,bool *music_list_select_array) {
 
 
 
+musicoversigt_class::~musicoversigt_class() {
+  if (_textureId28) glDeleteTextures(1, &_textureId28);
+  if (_textureId_dir) glDeleteTextures(1, &_textureId_dir);
+}
+
 // ****************************************************************************************
 //
 // loader valgte play liste
@@ -586,6 +556,7 @@ GLuint musicoversigt_class::get_textureId(int nr) {
   } else return(0);
 }
 
+
 // *****************************************************************************
 //
 // Load/update music info to new db mythtvcontroller
@@ -594,7 +565,9 @@ GLuint musicoversigt_class::get_textureId(int nr) {
 
 
 int musicoversigt_class::opdatere_music_oversigt_nodb() {
+  namespace fs = std::filesystem;
   const char *database = (char *) "mythtvcontroller";  
+  std::string tmppath;
   int parent;
   int dirid;
   int sub_dirid;
@@ -628,7 +601,6 @@ int musicoversigt_class::opdatere_music_oversigt_nodb() {
   MYSQL_ROW row2;
   MYSQL_ROW row3;
   int a;
-  std::string icon_filename;
   music_oversigt_type newmusicoversigt_record;
   if (strcmp(configdefaultmusicpath,"")==0) {
     printf("No music patch in config file\nUSe default homedir/Music");
@@ -644,7 +616,6 @@ int musicoversigt_class::opdatere_music_oversigt_nodb() {
     printf("Open dir error ->%s<-\n",dirpath.c_str());
     return 1;
   }
-
   conn=mysql_init(NULL);
   // Connect to database
   if (conn) {
@@ -730,9 +701,12 @@ int musicoversigt_class::opdatere_music_oversigt_nodb() {
               }              
               mysql_close(conn2);
             }
-            sqlselect = fmt::format("insert into music_directories(directory_id,path,parent_id) values({},'{}',{})",0,de->d_name,0);
-            mysql_query(conn,sqlselect.c_str());
-            res = mysql_store_result(conn);
+            if (dirfindes==false) {
+              sqlselect = fmt::format("insert IGNORE into music_directories(directory_id,path,parent_id) values({},'{}',{})",0,de->d_name,0);
+              mysql_query(conn,sqlselect.c_str());
+              res = mysql_store_result(conn);
+              // if (res==NULL) printf("Error insert into mariadb.");
+            }
             strcpy(newmusicoversigt_record.album_name,de->d_name);
             strcpy(newmusicoversigt_record.album_path,"");
             strcat(newmusicoversigt_record.album_path,de->d_name);
@@ -742,21 +716,14 @@ int musicoversigt_class::opdatere_music_oversigt_nodb() {
             newmusicoversigt_record.artist_id=0;
             newmusicoversigt_record.oversigttype=0;
 
-            icon_filename = fmt::format("{}{}/front.jpg",dirpath,de->d_name);
-            if (file_exists(icon_filename.c_str())) {
-              strcpy(newmusicoversigt_record.album_coverfile,icon_filename.c_str());
+            std::string patch_to_check = dirpath;
+            patch_to_check = patch_to_check + de->d_name;
+            tmppath=findcover(patch_to_check);        // get cover file name if exist.
+            if (tmppath.length()>0) {
+              strcpy(newmusicoversigt_record.album_coverfile,tmppath.c_str());        
             } else {
-              icon_filename = fmt::format("{}{}/mythcfront.jpg",dirpath,de->d_name);
-              if (file_exists(icon_filename.c_str())) {
-                strcpy(newmusicoversigt_record.album_coverfile,icon_filename.c_str());
-              } else {
-                icon_filename = fmt::format("{}{}/cover.jpg",dirpath,de->d_name);
-                if (file_exists(icon_filename.c_str())) {
-                  strcpy(newmusicoversigt_record.album_coverfile,icon_filename.c_str());
-                } else strcpy(newmusicoversigt_record.album_coverfile,"");
-              }
+              printf("\nNo cover found for %s \n",de->d_name);
             }
-
             musicoversigt.push_back(newmusicoversigt_record);
             parent_dir_id=0;
             // update artist db
@@ -806,7 +773,7 @@ int musicoversigt_class::opdatere_music_oversigt_nodb() {
               while(de = readdir(dirp1)) {
                 if ((strcmp(de->d_name,".")!=0) && (strcmp(de->d_name,"..")!=0)) {
                   // if dir
-                  // opret i album dmknapnr =b
+                  // opret i album
                   if (de->d_type==DT_DIR) {
                     conn2=mysql_init(NULL);
                     if (conn2) {
@@ -835,7 +802,6 @@ int musicoversigt_class::opdatere_music_oversigt_nodb() {
                       conn2=mysql_init(NULL);
                       if (conn2) {
                         mysql_real_connect(conn2, configmysqlhost,configmysqluser, configmysqlpass, database, 0, NULL, 0);
-                        // sprintf(sqlselect1,"select album_id from music_albums where album_name like '%s'",de->d_name);
                         sqlselect1=fmt::format("select album_id from music_albums where album_name like '{}'",de->d_name);
                         mysql_query(conn2,sqlselect1.c_str());
                         res2 = mysql_store_result(conn2);
@@ -935,9 +901,493 @@ int musicoversigt_class::opdatere_music_oversigt_nodb() {
   if (i) return 0; else return 1;
 }
 
+
+
+// *****************************************************************************
+//
+// New version NOT IN USE FOR NOW. (rekursivt) 
+// Load/update music info to new db mythtvcontroller
+//
+// *****************************************************************************
+
+int musicoversigt_class::opdatere_music_oversigt_nodb1() {
+  namespace fs = std::filesystem;
+
+  // Forudsætter, at tekstfelterne i music_oversigt_type
+  // og music_db_update_loader er char-arrays.
+  auto copyText = [](auto& destination, const std::string& source) {
+    if (source.size() >= sizeof(destination)) {
+      throw std::runtime_error("Teksten er for lang til et tekstfelt: " + source);
+    }
+    std::snprintf(destination,sizeof(destination),"%s",source.c_str());
+  };
+  music_db_update_loader[0] = '\0';
+  try {
+      // ---------------------------------------------------------
+      // FIND MUSIKMAPPE
+      // ---------------------------------------------------------
+
+      std::string configuredPath = configdefaultmusicpath;
+
+      if (configuredPath.empty()) {
+        configuredPath = "~/Music";
+      }
+      // Udvid ~ og ~/ manuelt.
+      if (configuredPath == "~" ||
+        configuredPath.rfind("~/", 0) == 0) {
+        const char* home = std::getenv("HOME");
+        if (!home || !*home) {
+          throw std::runtime_error("HOME er ikke defineret.");
+        }
+        configuredPath = std::string(home) + configuredPath.substr(1);
+      }
+      const fs::path root = fs::canonical(fs::path(configuredPath));
+      if (!fs::is_directory(root)) {
+        throw std::runtime_error("Musikstien er ikke en mappe: " + root.string());
+      }
+
+      // ---------------------------------------------------------
+      // DATABASEFORBINDELSE
+      // Lukker automatisk forbindelsen, også ved fejl.
+      // ---------------------------------------------------------
+
+      using MysqlConnection = std::unique_ptr<MYSQL, decltype(&mysql_close)>;
+      MysqlConnection connection(
+          mysql_init(nullptr),
+          &mysql_close
+      );
+      if (!connection) {
+        throw std::runtime_error("mysql_init fejlede.");
+      }
+      MYSQL* conn = connection.get();
+      if (!mysql_real_connect(
+            conn,
+            configmysqlhost,
+            configmysqluser,
+            configmysqlpass,
+            "mythtvcontroller",
+            0,
+            nullptr,
+            0)) {
+          throw std::runtime_error(mysql_error(conn));
+      }
+      if (mysql_set_character_set(conn, "utf8mb4") != 0) {
+        throw std::runtime_error(mysql_error(conn));
+      }
+
+      // ---------------------------------------------------------
+      // SQL-HJÆLPEFUNKTIONER
+      // ---------------------------------------------------------
+
+      auto executeSQL = [&](const std::string& sql) {
+        if (mysql_query(conn, sql.c_str()) != 0) {
+          throw std::runtime_error(mysql_error(conn));
+        }
+      };
+      auto escapeSQL = [&](const std::string& text) {
+          std::string escaped(text.size() * 2 + 1, '\0');
+          const unsigned long length = mysql_real_escape_string(conn,escaped.data(),text.c_str(), static_cast<unsigned long>(text.size()));
+          if (length > text.size() * 2) {
+            throw std::runtime_error(mysql_error(conn));
+          }
+          escaped.resize(length);
+          return escaped;
+      };
+
+      // Returnerer første id fra en SELECT, eller 0 ved intet match.
+      auto selectId = [&](const std::string& sql) -> int {
+        executeSQL(sql);
+        using MysqlResult = std::unique_ptr<MYSQL_RES, decltype(&mysql_free_result)>;
+        MysqlResult result(mysql_store_result(conn),&mysql_free_result);
+        if (!result) {
+          throw std::runtime_error(mysql_error(conn));
+        }
+        MYSQL_ROW row = mysql_fetch_row(result.get());
+        if (!row || !row[0]) {
+          return 0;
+        }
+        return std::stoi(row[0]);
+      };
+
+      // ---------------------------------------------------------
+      // OPRET MANGLENDE TABELLER
+      // Eksisterende tabeller og data bevares.
+      // ---------------------------------------------------------
+
+      executeSQL(
+        "CREATE TABLE IF NOT EXISTS music_directories ("
+        "directory_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,"
+        "path TEXT,"
+        "parent_id INT"
+        ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+      );
+
+      executeSQL(
+        "CREATE TABLE IF NOT EXISTS music_artists ("
+        "artist_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,"
+        "artist_name VARCHAR(255)"
+        ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+      );
+
+      executeSQL(
+        "CREATE TABLE IF NOT EXISTS music_albums ("
+        "album_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,"
+        "artist_id INT,"
+        "album_name VARCHAR(255),"
+        "year INT,"
+        "compilation INT"
+        ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+      );
+
+      executeSQL(
+        "CREATE TABLE IF NOT EXISTS music_songs ("
+        "song_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,"
+        "filename TEXT,"
+        "name VARCHAR(255),"
+        "track INT,"
+        "artist_id INT,"
+        "album_id INT,"
+        "genre_id INT,"
+        "year INT,"
+        "length INT,"
+        "numplays INT,"
+        "rating INT,"
+        "lastplay DATETIME,"
+        "date_entered DATETIME,"
+        "date_modified DATETIME,"
+        "format VARCHAR(4),"
+        "mythdigest VARCHAR(255),"
+        "size INT,"
+        "description VARCHAR(255),"
+        "comment VARCHAR(255),"
+        "disc_count INT,"
+        "disc_number INT,"
+        "track_count INT,"
+        "start_time INT,"
+        "stop_time INT,"
+        "eq_preset VARCHAR(255),"
+        "relative_volume INT,"
+        "sample_rate INT,"
+        "bitrate INT,"
+        "bpm INT,"
+        "directory_id INT"
+        ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+      );
+
+      executeSQL(
+        "CREATE TABLE IF NOT EXISTS music_genres ("
+        "genre_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,"
+        "genre VARCHAR(255)"
+        ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+      );
+
+      executeSQL(
+        "CREATE TABLE IF NOT EXISTS music_playlist ("
+        "playlist_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,"
+        "playlist_name VARCHAR(255),"
+        "playlist_songs TEXT,"
+        "last_accessed DATETIME,"
+        "length INT,"
+        "songcount INT,"
+        "hostname VARCHAR(64)"
+        ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+      );
+
+      // ---------------------------------------------------------
+      // FIND ELLER OPRET DATABASEPOSTER
+      // ---------------------------------------------------------
+
+      auto getArtistId = [&](const std::string& name) -> int {
+          const std::string escapedName = escapeSQL(name);
+          int id = selectId(fmt::format(
+            "SELECT artist_id FROM music_artists "
+            "WHERE BINARY artist_name = '{}' "
+            "ORDER BY artist_id LIMIT 1",
+            escapedName
+          ));
+          if (id != 0) {
+            return id;
+          }
+          executeSQL(fmt::format(
+            "INSERT INTO music_artists (artist_name) "
+            "VALUES ('{}')",
+            escapedName
+          ));
+          return static_cast<int>(mysql_insert_id(conn));
+      };
+
+      auto getDirectoryId = [&](const std::string& name,
+                              int parentId) -> int {
+        const std::string escapedName = escapeSQL(name);
+        // Samme mappenavn kan findes under forskellige forældre.
+        int id = selectId(fmt::format(
+          "SELECT directory_id FROM music_directories "
+          "WHERE BINARY path = '{}' AND parent_id = {} "
+          "ORDER BY directory_id LIMIT 1",
+          escapedName,
+          parentId
+        ));
+        if (id != 0) {
+          return id;
+        }
+        executeSQL(fmt::format(
+          "INSERT INTO music_directories (path, parent_id) "
+          "VALUES ('{}', {})",
+          escapedName,
+          parentId
+        ));
+        return static_cast<int>(mysql_insert_id(conn));
+      };
+
+      auto getAlbumId = [&](const std::string& name,
+                          int artistId) -> int {
+        const std::string escapedName = escapeSQL(name);
+        int id = selectId(fmt::format(
+          "SELECT album_id FROM music_albums "
+          "WHERE BINARY album_name = '{}' AND artist_id = {} "
+          "ORDER BY album_id LIMIT 1",
+          escapedName,
+          artistId
+        ));
+
+        if (id != 0) {
+          return id;
+        }
+        executeSQL(fmt::format(
+          "INSERT INTO music_albums "
+          "(artist_id, album_name, year, compilation) "
+          "VALUES ({}, '{}', 0, 0)",
+          artistId,
+          escapedName
+        ));
+        return static_cast<int>(mysql_insert_id(conn));
+      };
+
+      // ---------------------------------------------------------
+      // FILTYPER OG COVERS
+      // ---------------------------------------------------------
+
+      auto musicExtension = [](const fs::path& file) {
+        std::string extension = file.extension().string();
+        std::transform(
+          extension.begin(),
+          extension.end(),
+          extension.begin(),
+          [](unsigned char c) {
+              return static_cast<char>(std::tolower(c));
+          }
+        );
+
+        if (extension == ".mp3"  ||
+          extension == ".flac" ||
+          extension == ".wav"  ||
+          extension == ".ogg") {
+          return extension.substr(1);
+        }
+        return std::string{};
+      };
+      /*
+      auto findCover = [](const fs::path& directory) {
+        for (const char* filename : {
+            "front.jpg",
+            "Front.jpg",
+            "front.png",
+            "Front.png",
+            "mythcfront.jpg",
+            "mythcFront.jpg",
+            "mythcFront.png",
+            "mythcfront.png",
+            "cover.jpg",
+            "Cover.jpg",
+            "Cover.png",
+            "cover.png"
+          }) {
+          const fs::path cover = directory / filename;
+          if (fs::is_regular_file(cover)) {
+            return cover.string();
+          }
+        }
+        return std::string{};
+      };
+      */
+
+      // ---------------------------------------------------------
+      // OPBYG NY OVERSIGT
+      // Den gamle oversigt erstattes først efter vellykket scan.
+      // ---------------------------------------------------------
+      std::vector<music_oversigt_type> newOverview;
+      music_oversigt_type playlist{};
+      copyText(playlist.album_name, "PLAYLIST");
+      playlist.textureId = 0;
+      playlist.directory_id = 0;
+      playlist.parent_id = 0;
+      playlist.album_id = 0;
+      playlist.artist_id = 0;
+      playlist.oversigttype = -1;
+      newOverview.push_back(playlist);
+      music_oversigt_loaded_nr = 0;
+      unsigned int directoryCount = 0;
+      unsigned int newSongCount = 0;
+      // ---------------------------------------------------------
+      // REKURSIV SCANNING
+      // ---------------------------------------------------------
+      std::function<void(const fs::path&, int, int)> scanDirectory;
+      scanDirectory = [&](const fs::path& directory,
+                          int directoryId,
+                          int artistId) {
+          printf("Checking directory: %s\n", directory.c_str());
+          std::vector<fs::path> directories;
+          std::vector<fs::path> files;
+          for (const auto& entry : fs::directory_iterator(directory)) {
+            if (entry.path().filename() == "@eaDir") {
+              continue;
+            }
+            // Spring symbolske links over, så der ikke opstår
+            // cirkulær rekursion.
+            if (entry.is_symlink()) {
+              continue;
+            }
+            if (entry.is_directory()) {
+              directories.push_back(entry.path());
+            } else if (entry.is_regular_file() && !musicExtension(entry.path()).empty()) {
+              files.push_back(entry.path());
+            }
+          }
+
+          std::sort(directories.begin(), directories.end());
+          std::sort(files.begin(), files.end());
+
+          // Album-id er lokalt for denne mappe.
+          int albumId = 0;
+
+          if (!files.empty()) {
+            std::string albumName = directory.filename().string();
+            if (albumName.empty()) {
+              albumName = "Music";
+            }
+            albumId = getAlbumId(albumName, artistId);
+          }
+
+          // -----------------------------------------------------
+          // Check files (file) in this path
+          // -----------------------------------------------------
+
+          for (const fs::path& file : files) {
+            const std::string filename = file.string();
+            const std::string escapedFilename = escapeSQL(filename);
+            const int existingSongId = selectId(fmt::format(
+              "SELECT song_id FROM music_songs "
+              "WHERE BINARY filename = '{}' "
+              "ORDER BY song_id LIMIT 1",
+              escapedFilename
+            ));
+            if (existingSongId == 0) {
+                // Filnavn uden endelse bruges som titel.
+                const std::string title = file.stem().string();
+                const std::string format = musicExtension(file);
+
+                executeSQL(fmt::format(
+                  "INSERT INTO music_songs ("
+                  "filename, name, track, artist_id, album_id,"
+                  "genre_id, year, length, numplays, rating,"
+                  "lastplay, date_entered, date_modified,"
+                  "format, mythdigest, size, description, comment,"
+                  "disc_count, disc_number, track_count,"
+                  "start_time, stop_time, eq_preset,"
+                  "relative_volume, sample_rate, bitrate, bpm,"
+                  "directory_id"
+                  ") VALUES ("
+                  "'{}', '{}', 0, {}, {},"
+                  "0, 0, 0, 0, 0,"
+                  "'1970-01-01 00:00:00', NOW(), NOW(),"
+                  "'{}', '', 0, '', '',"
+                  "0, 0, 0,"
+                  "0, 0, '',"
+                  "0, 0, 0, 0,"
+                  "{}"
+                  ")",
+                  escapedFilename,
+                  escapeSQL(title),
+                  artistId,
+                  albumId,
+                  escapeSQL(format),
+                  directoryId
+                ));
+
+                ++newSongCount;
+            }
+            // Eksisterende sange bevarer metadata og statistik.
+            // Loaderteksten må gerne forkortes.
+            std::snprintf(music_db_update_loader, sizeof(music_db_update_loader),"%s", file.filename().string().c_str());
+            ++music_oversigt_loaded_nr;
+          }
+          // -----------------------------------------------------
+          // Subdirs
+          // -----------------------------------------------------
+
+          for (const fs::path& child : directories) {
+            const std::string name = child.filename().string();
+            const int childDirectoryId = getDirectoryId(name, directoryId);
+            ++directoryCount;
+            int childArtistId = artistId;
+            // Første niveau under musikroden er kunstneren.
+            if (directoryId == 0) {
+              childArtistId = getArtistId(name);
+              music_oversigt_type item{};
+              copyText(item.album_name, name);
+              copyText(item.album_path, name);
+              copyText(item.album_coverfile, findcover(child));
+              item.textureId = 0;
+              item.directory_id = childDirectoryId;
+              item.parent_id = 0;
+              item.album_id = 0;
+              item.artist_id = childArtistId;
+              item.oversigttype = 0;
+              newOverview.push_back(item);
+            }
+            // Funktionen kalder sig selv for næste niveau.
+            scanDirectory(
+              child,
+              childDirectoryId,
+              childArtistId
+            );
+          }
+      };
+      // Rodmappen har id=0.
+      // Musikfiler direkte i roden får artist_id=0.
+      scanDirectory(root, 0, 0);
+      // ---------------------------------------------------------
+      // UDSKIFT OVERSIGTEN EFTER VELLYKKET SCANNING
+      // ---------------------------------------------------------
+      clean_music_oversigt();
+      musicoversigt.swap(newOverview);
+      // Som i din gamle kode tælles PLAYLIST ikke med.
+      musicoversigt_antal = static_cast<int>(musicoversigt.size()) - 1;
+      music_db_update_loader[0] = '\0';
+      printf("\nMusic scan done: %u directories, %u music files, %u new songs.\n", directoryCount, static_cast<unsigned int>(music_oversigt_loaded_nr),newSongCount);
+      write_logfile(logfile,(char*)"MUSIC Done update music directory.");
+      return 0;
+  }
+  catch (const std::exception& error) {
+    music_db_update_loader[0] = '\0';
+    fprintf(stderr,"Music scan failed: %s\n",error.what());
+    write_logfile(logfile,(char*)"MUSIC Error updating music directory.");
+    return 1;
+  }
+}
+
+
+
+
+
+
+
+
+
+
 // ****************************************************************************************
 //
-// callback function for sqlite3
+// callback function for sqlite3 NOT in use
 //
 // ****************************************************************************************
 
@@ -1116,7 +1566,7 @@ int musicoversigt_class::opdatere_music_oversigt(unsigned int directory_id) {
 
 // *********************************************************************************
 //
-// update by search
+// update by search (art=0 - search artist name/other search song name)
 //
 // *********************************************************************************
 
@@ -1365,6 +1815,7 @@ void musicoversigt_class::opdatere_music_oversigt_icons() {
 
 void musicoversigt_class::clean_music_oversigt() {
   unsigned int i=0;
+  /*
   while (i<musicoversigt.size()) {
     strcpy(musicoversigt[i].album_name,"");
     strcpy(musicoversigt[i].album_path,"");
@@ -1377,6 +1828,7 @@ void musicoversigt_class::clean_music_oversigt() {
     musicoversigt[i].oversigttype=0;
     i++;
   }
+  */
   musicoversigt.clear();
   musicoversigt_antal=0;
   antal_music_oversigt=0;
@@ -1458,7 +1910,7 @@ int musicoversigt_class::opdatere_music_oversigt_playlists() {
 //
 // ****************************************************************************************
 
-
+/*
 void musicoversigt_class::show_search_music_oversigt(GLuint normal_icon,GLuint back_icon,GLuint dirplaylist_icon,int _mangley,int music_key_selected) {
   int buttonsize=180;
   int buttonsizey=180;
@@ -1585,48 +2037,6 @@ void musicoversigt_class::show_search_music_oversigt(GLuint normal_icon,GLuint b
     // drawText(font12, temptxt, (orgwinsizex/3)+30, 275.0f, 0.4f,1);
   }
 }
-
-
-
-// ****************************************************************************************
-//
-// Draw cover with new icon overlay
-//
-// ****************************************************************************************
-
-/*
-void musicoversigt_class::drawcover(int x, int y, int w, int h, GLuint textureId, GLuint icon, int id, Color3 c) {
-  glEnable(GL_TEXTURE_2D);
-  glColor4f(c.r, c.g, c.b, c.a);
-  if (textureId!=_textureId_dir) {
-    glBindTexture(GL_TEXTURE_2D, textureId);
-    glLoadName(id);
-    glBegin(GL_QUADS);
-    glTexCoord2f(0, 0); glVertex2i(x + 10,          y + 10);
-    glTexCoord2f(1, 0); glVertex2i(x + 10 + w - 20, y + 10);
-    glTexCoord2f(1, 1); glVertex2i(x + 10 + w - 20 ,y + h - 10);
-    glTexCoord2f(0, 1); glVertex2i(x + 10,          y + h - 10);
-    glEnd();
-  } else {
-    glBindTexture(GL_TEXTURE_2D, textureId);
-    glLoadName(id);
-    glBegin(GL_QUADS);
-    glTexCoord2f(0, 0); glVertex2i(x + 10,          y + 10);
-    glTexCoord2f(1, 0); glVertex2i(x + 10 + w - 20, y + 10);
-    glTexCoord2f(1, 1); glVertex2i(x + 10 + w - 20 ,y + h - 10);
-    glTexCoord2f(0, 1); glVertex2i(x + 10,          y + h - 10);
-    glEnd();
-  }
-  if ((playingmusicnr>0) && (musicoversigt[id-100].directory_id == playingmusicnr)) {
-    glBindTexture(GL_TEXTURE_2D, playing_record_icon_texture);
-    glBegin(GL_QUADS);
-    glTexCoord2f(0, 0); glVertex2i(x + w - 40, y + h - 40);
-    glTexCoord2f(1, 0); glVertex2i(x + w - 10, y + h - 40);
-    glTexCoord2f(1, 1); glVertex2i(x + w - 10, y + h - 10);
-    glTexCoord2f(0, 1); glVertex2i(x + w - 40, y + h - 10);
-    glEnd();
-  }
-}
 */
 
 // ****************************************************************************************
@@ -1638,21 +2048,70 @@ void musicoversigt_class::drawcover(int x, int y, int w, int h, GLuint textureId
 
 void musicoversigt_class::drawcover(int x, int y, int w, int h, GLuint textureId, GLuint icon, int id, Color3 c) {
   if (textureId!=_textureId_dir) {
-    renderer.AddTextureRect(id,textureId, x, y, w, h,1,1,1,1);
+    renderer.AddTextureRect(id,textureId, x, y, w, h,c.r,c.g ,c.b,c.a);
   } else {
-    renderer.AddTextureRect(id,textureId, x, y, w, h,1,1,1,1);
+    renderer.AddTextureRect(id,textureId, x, y, w, h,c.r,c.g ,c.b,c.a);
   }
   if ((playingmusicnr>0) && (musicoversigt[id-100].directory_id == playingmusicnr)) {
-    renderer.AddTextureRect(id,playing_tidal_icon_texture, x+w-40, y+h-40, 40, 40,1,1,1,1);
+    renderer.AddTextureRect(id,playing_tidal_icon_texture, x+w-40, y+h-40, 40, 40,c.r,c.g ,c.b,c.a);
   }
 }
+
+// ****************************************************************************************
+//
+// Funktion to draw lines of text in screen.
+//
+// ****************************************************************************************
+
+void music_drawLinesOfTextfont(MFont *font,const std::string& text, float x, float y, float scale,int maxWidth,int maxlines,int color,bool center) {
+  std::istringstream stream(text);
+  std::string word;
+  std::string currentLine;
+  std::string formattext;
+  float yoffset=0.0f;
+  int linecount=0;
+  while (stream >> word) {
+    // Check if adding the word exceeds the maximum width then print the line
+    if (currentLine.length() + word.length() + 1 > maxWidth) {
+      if (currentLine.length()>0) {
+        if (center) formattext = fmt::format("{:^{}s}",currentLine,maxWidth);
+        else formattext = fmt::format("{}",currentLine);
+        renderer.AddText(font, x, y+yoffset  ,formattext,1,1,1,1);
+        currentLine = word; // Start a new line with the current word
+        linecount++;
+        yoffset+=18.0f;
+      } else {
+        currentLine = word; // Start a new line with the current word
+      }
+    } else {
+      if (!currentLine.empty()) {
+        currentLine += " "; // Add a space before the next word
+      }
+      currentLine += word; // Add the word to the current line
+    }
+    if (linecount>maxlines) break;
+  }
+    // Print any remaining text in the current line
+  if (linecount<=maxlines) {
+    if (!currentLine.empty()) {
+      if (currentLine.length()>maxWidth) currentLine.resize(maxWidth);
+      if (center) formattext = fmt::format("{:^{}s}",currentLine,maxWidth);
+      else formattext = fmt::format("^{}",currentLine,maxWidth);
+      renderer.AddText(font, x, y+yoffset  ,formattext,1,1,1,1);
+      // drawText(font,formattext.c_str(), x, y + yoffset, scale, color);
+    }
+  }
+}
+
+
 
 // ****************************************************************************************
 //
 // Draw music item
 //
 // ****************************************************************************************
-void musicoversigt_class::draw_music_item1(float x,float y,int ii,GLuint normal_icon,GLuint empty_icon,GLuint back_icon,int stream_key_selected,float introProgress,float pulse) {
+
+void musicoversigt_class::draw_music_item(float x,float y,int ii,GLuint normal_icon,GLuint empty_icon,GLuint back_icon,int stream_key_selected,float introProgress,float pulse) {
   if (ii < 0 || ii >= static_cast<int>(musicoversigt.size()))
     return;
   float progress = std::clamp(introProgress, 0.0f, 1.0f);
@@ -1677,18 +2136,11 @@ void musicoversigt_class::draw_music_item1(float x,float y,int ii,GLuint normal_
   }
   // ---- GLID OP ---------------------------------------------
   float remaining = 1.0f - progress;
-  float animatedY =
-    y + 60.0f * remaining * remaining * remaining;
-
+  float animatedY = y + 60.0f * remaining * remaining * remaining;
   // ---- ZOOM ------------------------------------------------
   const float overshoot = 2.6f;
   float u = progress - 1.0f;
-
-  float backEase =
-      1.0f +
-      (overshoot + 1.0f) * u * u * u +
-      overshoot * u * u;
-
+  float backEase =1.0f + (overshoot + 1.0f) * u * u * u + overshoot * u * u;
   float scale = 0.85f + 0.15f * backEase;
   // ---- FADE ------------------------------------------------
   float alpha = std::clamp(progress / 0.4f, 0.0f, 1.0f);
@@ -1700,27 +2152,29 @@ void musicoversigt_class::draw_music_item1(float x,float y,int ii,GLuint normal_
   float offset = ii == 0 ? 18.0f : 20.0f;
   float coverX = x + offset + (baseSize - size) * 0.5f;
   float coverY = animatedY + offset + (baseSize - size) * 0.5f;
-  renderer.AddTextureRect(
-      ii + 100,
-      texture,
-      coverX,
-      coverY,
-      size,
-      size,
-      1.0f, 1.0f, 1.0f, alpha
-  );
-
+  if (ii==music_icon_over-100) {
+    renderer.AddTextureRect(ii + 100,texture,coverX,coverY,size,size,1.0f, 1.0f, 1.0f, 1.0f);
+  } else {
+    alpha=alpha-0.15f;
+    renderer.AddTextureRect(ii + 100,texture,coverX,coverY,size,size,0.65f, 0.65f, 0.65f, alpha);
+  }
   // ---- TITEL -----------------------------------------------
   std::string text = fmt::format("{:^20}", item.album_name);
-  float textY = animatedY + 218.0f;
+  float textY = animatedY + 218.0f;   //218
   if (ii == 0 && item.oversigttype != -1 && !selected)
-    textY = animatedY + 228.0f;
-
-  renderer.AddText(&myfont,x + 20.0f,textY,text,1.0f, 1.0f, 1.0f, alpha
-  );
+    textY = animatedY + 228.0f; // 228
+  music_drawLinesOfTextfont(&myfont,text, x + 18, textY, 12, 22, 2, 2, true);
 }
 
 
+
+
+// ***********************************************************************************************
+//
+// Not in use
+// 
+// ***********************************************************************************************
+/*
 
 void musicoversigt_class::draw_music_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon,GLuint back_icon, int stream_key_selected) {
   // Baggrund
@@ -1744,70 +2198,70 @@ void musicoversigt_class::draw_music_item(int x, int y,int ii,GLuint normal_icon
   // Titel
   temprgtxt = fmt::format("{:^20}",musicoversigt[ii].album_name);
   temprgtxt.resize(20);
-  if (musicoversigt[ii].textureId ) texture = musicoversigt[ii].textureId; else texture = normal_icon;
+  if (musicoversigt[ii].textureId) texture = musicoversigt[ii].textureId; else texture = normal_icon;
   if (ii==0) {
     if (musicoversigt[ii].oversigttype!=-1) {
       if (ii == selected_icon_in_view-1) {
-        drawcover(x + 18, y + 18, 180+10 + sin(sinh)*4, 180+10 + sin(sinh)*4, back_icon , _textureId28, ii+100, highcolor);
+        drawcover(x + 18, y + 18, icon_sizex+10 + sin(sinh)*4, icon_sizey+10 + sin(sinh)*4, back_icon , _textureId28, ii+100, highcolor);
         renderer.AddText(&myfont,x + 20,y + 200 + 18 ,temprgtxt,1,1,1,1);
         // drawText(font12, temprgtxt.c_str(), x + 10, y + 6, fontsize, 2);
         sinh = sinh + 0.08f;
         if (sinh>(M_PI*2)) sinh=0.0f;
       } else {
-        drawcover(x + 18, y + 18, 180, 180, back_icon , _textureId28, ii+100, highcolor);
+        drawcover(x + 18, y + 18, icon_sizex, icon_sizey, back_icon , _textureId28, ii+100, highcolor);
         renderer.AddText(&myfont,x + 20,y + 200 + 28 ,temprgtxt,1,1,1,1);
         // drawText(font12, temprgtxt.c_str(), x + 10, y + 6, fontsize, 0);
       }
     } else {
       if (ii == selected_icon_in_view-1) {
-        drawcover(x + 18, y + 18, 180+10 + sin(sinh)*4, 180+10 + sin(sinh)*4, _textureId28 , _textureId28, ii+100, highcolor);
+        drawcover(x + 18, y + 18, icon_sizex+10 + sin(sinh)*4, icon_sizey+10 + sin(sinh)*4, _textureId28 , _textureId28, ii+100, highcolor);
         renderer.AddText(&myfont,x + 20,y + 200 + 18 ,temprgtxt,1,1,1,1);
         // drawText(font12, temprgtxt.c_str(), x + 10, y + 6, fontsize, 2);
         sinh = sinh + 0.08f;
         if (sinh>(M_PI*2)) sinh=0.0f;
       } else {
-        drawcover(x + 18, y + 18, 180, 180, _textureId28 , _textureId28, ii+100, highcolor);
+        drawcover(x + 18, y + 18, icon_sizex, icon_sizey, _textureId28 , _textureId28, ii+100, highcolor);
         renderer.AddText(&myfont,x + 20,y + 200 + 18 ,temprgtxt,1,1,1,1);
         // drawText(font12, temprgtxt.c_str(), x + 10, y + 6, fontsize, 0);
       }
     }
   } else {
     if (ii == selected_icon_in_view-1) {
-      drawcover(x + 20, y + 20, 180+10 + sin(sinh)*4, 180+10 + sin(sinh)*4, texture , normal_icon, ii+100, normalcolor);
+      drawcover(x + 20, y + 20, icon_sizex+10 + sin(sinh)*4, icon_sizey+10 + sin(sinh)*4, texture , normal_icon, ii+100, normalcolor);
       renderer.AddText(&myfont,x + 20,y + 200 + 18 ,temprgtxt,1,1,1,1);
       // drawText(font12, temprgtxt.c_str(), x + 10, y + 6, fontsize, 2);
       sinh = sinh + 0.08f;
       if (sinh>(M_PI*2)) sinh=0.0f;
     } else {
-      drawcover(x + 20, y + 20, 180, 180, texture , normal_icon, ii+100, normalcolor);
+      drawcover(x + 20, y + 20, icon_sizex, icon_sizey, texture , normal_icon, ii+100, normalcolor);
       renderer.AddText(&myfont,x + 20,y + 200 + 18 ,temprgtxt,1,1,1,1);
       // drawText(font12, temprgtxt.c_str(), x + 10, y + 6, fontsize, 0);
     }
   }
 }
 
-
+*/
 
 // ****************************************************************************************
 //
-// Draw music search item
+// Draw music search item.
 //
 // ****************************************************************************************
 
 
 void musicoversigt_class::draw_music_search_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon,GLuint back_icon, int stream_key_selected) {
+  const int startofsety=200;
   // Baggrund
   std::string temprgtxt;
   std::string gfxfilename;
   GLuint texture;
-  Color3 highcolor={0.30f, 0.50f, 0.90f, 1.0f};
-  Color3 normalcolor={0.15f, 0.15f, 0.15f, 1.0f};
+  Color3 highcolor={1.00f, 1.00f, 0.90f, 0.85f};
+  Color3 highcolor_mouseover={1.00f, 1.00f, 0.90f, 1.0f};
+  Color3 normalcolor={1.0f, 1.0f, 0.90f, 0.85f};
   // Cover
   gfxfilename = musicoversigt[ii].album_coverfile;
-  
   //float fontsize = float (configdefaultmusicfontsize/100)*2;
   float fontsize = 1.0f;
-
   if (gfxfilename.size() > 0) {
     // load texture if not loaded
     if (musicoversigt[ii].textureId == 0) {
@@ -1824,40 +2278,101 @@ void musicoversigt_class::draw_music_search_item(int x, int y,int ii,GLuint norm
     if (y>search_startY-30) {
       if (ii==0) {
         if (musicoversigt[ii].oversigttype!=-1) {
-          drawcover(x + 18, y + 18, 164, 164, texture , back_icon, ii+100, highcolor);
-          renderer.AddText(&myfont,x + 18, y + 200,temprgtxt,1,1,1,1);
+          if (ii==music_icon_over-100) {
+            drawcover(x + 18, y + 18 + startofsety, icon_sizex, icon_sizey, texture , back_icon, ii+100, highcolor_mouseover);
+          } else {
+            drawcover(x + 18, y + 18 + startofsety, icon_sizex, icon_sizey, texture , back_icon, ii+100, highcolor);
+          }
+          renderer.AddText(&myfont,x + 18, y + 200 + startofsety+20,temprgtxt,1,1,1,1);
           // drawText(font12, temprgtxt.c_str(), x + 10, y - 4, fontsize, 2);
         } else {
           if (texture==0) texture=normal_icon;
-          drawcover(x + 18, y + 18, 164, 164, texture , back_icon, ii+100, highcolor);
-          renderer.AddText(&myfont,x + 18, y + 200,temprgtxt,1,1,1,1);
-          // drawText(font12, temprgtxt.c_str(), x + 10, y - 4, fontsize, 0);
+          if (ii==music_icon_over-100) {
+            drawcover(x + 18, y + 18 + startofsety, icon_sizex, icon_sizey, texture , back_icon, ii+100, highcolor_mouseover);
+          } else {
+            drawcover(x + 18, y + 18 + startofsety, icon_sizex, icon_sizey, texture , back_icon, ii+100, highcolor);
+          }
+          renderer.AddText(&myfont,x + 18, y + 200 + startofsety+20,temprgtxt,1,1,1,1);
           // none
         }
       } else {
         if (musicoversigt[ii].textureId==0) glBindTexture(GL_TEXTURE_2D,normal_icon);
         else glBindTexture(GL_TEXTURE_2D,musicoversigt[ii].textureId);
-
-        drawcover(x + 18, y + 18, 164, 164, texture , normal_icon, ii+100, highcolor);
-        renderer.AddText(&myfont,x + 18, y + 200,temprgtxt,1,1,1,1);
+        if (ii==music_icon_over-100) {
+          drawcover(x + 18, y + 18 + startofsety, icon_sizex, icon_sizey, texture , normal_icon, ii+100, highcolor_mouseover);
+        } else {
+          drawcover(x + 18, y + 18 + startofsety, icon_sizex, icon_sizey, texture , normal_icon, ii+100, highcolor);
+        }
+        renderer.AddText(&myfont,x + 18, y + 200 + startofsety+20,temprgtxt,1,1,1,1);
         // drawText(font12, temprgtxt.c_str(), x + 10, y - 4, fontsize, 2);
       }
     }
   } else {
     if (ii==0) {
       if (y>search_startY-30) {
-        drawcover(x + 18, y + 18, 164, 164, texture , back_icon, ii+100, highcolor);
-        renderer.AddText(&myfont,x + 18, y + 200,temprgtxt,1,1,1,1);
+        if (ii==music_icon_over-100) {
+          drawcover(x + 18, y + 18 + startofsety, icon_sizex, icon_sizey, texture , back_icon, ii+100, highcolor_mouseover);
+        } else {
+          drawcover(x + 18, y + 18 + startofsety, icon_sizex, icon_sizey, texture , back_icon, ii+100, highcolor);
+        }
+        renderer.AddText(&myfont,x + 18, y + 200 + startofsety+20,temprgtxt,1,1,1,1);
         // drawText(font12, temprgtxt.c_str(), x + 10, y - 4, fontsize, 2);
+      } else {
+        // (back icon) (in submenu)
+        if (ii==music_icon_over-100) {
+          drawcover(x + 18, y + 18 + startofsety, icon_sizex, icon_sizey, texture , back_icon, ii+100, highcolor_mouseover);
+        } else {
+          drawcover(x + 18, y + 18 + startofsety, icon_sizex, icon_sizey, texture , back_icon, ii+100, highcolor);
+        }
+        renderer.AddText(&myfont,x + 18, y + 200 + startofsety+20,temprgtxt,1,1,1,1);
+        // drawText(font12, temprgtxt.c_str(), x + 10, y - 4, fontsize, 0);
       }
     } else {
       if (y>search_startY-30) {
-        drawcover(x + 20, y + 20, 160, 160, texture , normal_icon, ii+100, normalcolor);
-        renderer.AddText(&myfont,x + 18, y + 200,temprgtxt,1,1,1,1);
+        if (ii==music_icon_over-100) 
+          drawcover(x + 20, y + 20 + startofsety, icon_sizex, icon_sizey, texture , normal_icon, ii+100, highcolor_mouseover);
+        else 
+          drawcover(x + 20, y + 20 + startofsety, icon_sizex, icon_sizey, texture , normal_icon, ii+100, normalcolor);
+        renderer.AddText(&myfont,x + 18, y + 200 + startofsety+20,temprgtxt,1,1,1,1);
         // drawText(font12, temprgtxt.c_str(), x + 10, y - 4, fontsize, 0);
+      } else {
+        if (ii==music_icon_over-100) 
+          drawcover(x + 20, y + 20 + startofsety, icon_sizex, icon_sizey, texture , normal_icon, ii+100, highcolor_mouseover);
+        else 
+          drawcover(x + 20, y + 20 + startofsety, icon_sizex, icon_sizey, texture , normal_icon, ii+100, normalcolor);
+        renderer.AddText(&myfont,x + 18, y + 200 + startofsety,temprgtxt,1,1,1,1);
       }
     }
   }
+}
+
+
+
+// ****************************************************************************************
+//
+// load img file
+//
+// ****************************************************************************************
+
+GLuint loadgfxfile_music(char *temapath,char *dir,char *file) {
+    GLuint gl_img=0;
+    std::string fileload="";
+    fileload=fileload + temapath;
+    fileload=fileload + dir;
+    fileload=fileload + file;              // filename - type
+    fileload=fileload + ".png";            // add png
+    if (file_exists(fileload.c_str())) gl_img = loadTexture ((char *) fileload.c_str());
+    else {
+      // check if file exist af .jpg file      
+      fileload=fileload + temapath;
+      fileload=fileload + dir;
+      fileload=fileload + file;              // filename - type
+      fileload=fileload + ".jpg";            // add jpg
+      if (file_exists(fileload.c_str())) gl_img = loadTexture ((char *) fileload.c_str());
+      else gl_img = 0;
+    }
+    if (gl_img == 0) fprintf(stderr,"GFXFILE %s in dir %s NOT FOUND \n",fileload.c_str(),dir);
+    return(gl_img);
 }
 
 
@@ -1867,7 +2382,11 @@ void musicoversigt_class::draw_music_search_item(int x, int y,int ii,GLuint norm
 //
 // ****************************************************************************************
 
-void musicoversigt_class::show_music_oversigt1(GLuint normal_icon,GLuint back_icon,GLuint dirplaylist_icon,int _mangley,int music_key_selected) {
+void musicoversigt_class::show_music_oversigt(int music_key_selected) {
+  GLuint dirplaylist_icon =_textureId28;
+  if (_textureId_dir==0) _textureId_dir=loadTexture((char *) "gfx/dirplaylist.png");
+  if (normal_icon==0) normal_icon = loadgfxfile_music((char *) config_menu.config_tema_path.c_str(),(char *) "images/",(char *) "dir1");
+  if (back_icon==0) back_icon = loadgfxfile_music((char *) config_menu.config_tema_path.c_str(),(char *) "images/",(char *) "back-icon");
   if (itemsPerRow <= 0 || rowHeight <= 0 || viewHeight <= 0)
     return;
   // ---- KINETIC SCROLL ---------------------------------------
@@ -1875,7 +2394,6 @@ void musicoversigt_class::show_music_oversigt1(GLuint normal_icon,GLuint back_ic
   scrollPos += scrollVel;
   if (std::fabs(scrollVel) < 0.01f)
     scrollVel = 0.0f;
-
   int count = static_cast<int>(musicoversigt.size());
   int totalRows = (count + itemsPerRow - 1) / itemsPerRow;
   float maxScroll = std::max(
@@ -1883,7 +2401,6 @@ void musicoversigt_class::show_music_oversigt1(GLuint normal_icon,GLuint back_ic
     totalRows * static_cast<float>(rowHeight) -
     static_cast<float>(viewHeight)
   );
-
   if (scrollPos < 0.0f) {
     scrollPos = 0.0f;
     scrollVel = 0.0f;
@@ -1916,9 +2433,7 @@ void musicoversigt_class::show_music_oversigt1(GLuint normal_icon,GLuint back_ic
     musicIntroStarted = true;
     musicIntroFinished = false;
   }
-  float elapsed = std::chrono::duration<float>(
-    now - musicIntroStart
-  ).count();
+  float elapsed = std::chrono::duration<float>(now - musicIntroStart).count();
   const float duration = 0.65f;
   int maxWaveStep = (introRows - 1) + (introCols - 1);
   float waveDelay = maxWaveStep > 0 ? std::min(0.05f, 0.35f / maxWaveStep) : 0.0f;
@@ -1933,7 +2448,7 @@ void musicoversigt_class::show_music_oversigt1(GLuint normal_icon,GLuint back_ic
     int index = sofset + i;
     int col = i % itemsPerRow;
     int row = i / itemsPerRow;
-    float x = startX + col * itemWidth + 40.0f;
+    float x = startX + col * itemWidth;
     float y = startY + row * rowHeight - subOff - 20.0f;
     float progress = 1.0f;
     if (!musicIntroFinished) {
@@ -1944,74 +2459,82 @@ void musicoversigt_class::show_music_oversigt1(GLuint normal_icon,GLuint back_ic
       float delay = waveStep * waveDelay;
       progress = std::clamp((elapsed - delay) / duration,0.0f,1.0f);
     }
-    draw_music_item1(x,y,index,normal_icon,normal_icon,back_icon,music_select_iconnr,progress,pulse);
+    draw_music_item(x,y,index,normal_icon,normal_icon,back_icon,music_select_iconnr,progress,pulse);
   }
+}
+
+auto toLower = [](std::string text) {
+  std::transform(text.begin(), text.end(), text.begin(),[](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+  return text;
+};
+
+
+
+bool matchesSearch(const std::string& text, const std::string& searchText) {
+  const std::string album = toLower(text);
+  const std::string search = toLower(searchText);
+  std::size_t pos = 0;
+  for (char ch : search) {
+    pos = album.find(ch, pos);
+    if (pos == std::string::npos) 
+      return false;
+    ++pos; // Søg efter næste tegn efter det fundne.
+  }
+  return true; // Tom søgetekst matcher også.
 }
 
 
 // ****************************************************************************************
 //
-// Show music overview new version 2
+// Show search music overview
 //
 // ****************************************************************************************
 
-void musicoversigt_class::show_music_oversigt(GLuint normal_icon,GLuint back_icon,GLuint dirplaylist_icon,int _mangley,int music_key_selected) {
-  // ---- KINETIC SCROLL ---------------------------------------
-  scrollVel *= friction;
-  scrollPos += scrollVel;
-  if (fabs(scrollVel) < 0.01f) scrollVel = 0;
-  int totalRows   = (int)ceil((float)musicoversigt.size() / itemsPerRow);
-  int visibleRows = viewHeight / rowHeight;
-  float maxScroll = std::max(0.0f, (float)(totalRows - visibleRows) * rowHeight);
-  if (scrollPos < 0) {
-      scrollPos = 0;
-      scrollVel = 0;
-  } else if (scrollPos > maxScroll) {
-      scrollPos = maxScroll;
-      scrollVel = 0;
-  }
-  // ---- CALC --------------------------------------------------
-  int firstRow   = (int)(scrollPos / rowHeight);
-  float subOff   = fmod(scrollPos, rowHeight);
-  int sofset     = firstRow * itemsPerRow;
-  int screenTop = startY;
-  int xof = startX;
-  int visibleItems = (visibleRows + 2) * itemsPerRow;
-  for (int i = 0; i < visibleItems && (sofset+i) < musicoversigt.size();i++) {
-    int index = sofset + i;
-    int col = i % itemsPerRow;
-    int row = i / itemsPerRow;
-    int x = startX + col * itemWidth + 40;
-    int y = startY + row * rowHeight - subOff - 20;
-    draw_music_item( x, y, index, normal_icon, normal_icon , back_icon, music_select_iconnr);
-  }
-}
-
-// ****************************************************************************************
-//
-// Show music overview new version 2
-//
-// ****************************************************************************************
-
-void musicoversigt_class::show_search_music_oversigt1(GLuint normal_icon,GLuint back_icon,GLuint dirplaylist_icon,int _mangley,int music_key_selected) {
+void musicoversigt_class::show_search_music_oversigt(int music_key_selected) {
   char searchstring[200];
   bool cursor=true;
   int buttonsize=180;
   float yof_top=orgwinsizey-(rowHeight*1)+20;                               // start ypos
   float xof_top=((orgwinsizex-itemWidth)/2)-(1200/2);
+  GLuint dirplaylist_icon=_textureId28;
+
+
+  if (normal_icon==0) normal_icon = loadgfxfile_music((char *) config_menu.config_tema_path.c_str(),(char *) "images/",(char *) "dir1");
+  if (back_icon==0) back_icon = loadgfxfile_music((char *) config_menu.config_tema_path.c_str(),(char *) "images/",(char *) "back-icon");
+
+  // Find alle albums, som matcher søgningen.
+  std::vector<int> foundIndices;
+  foundIndices.reserve(musicoversigt.size());
+
+  const std::string search = toLower(keybuffer1);
+  for (int i = 0; i < static_cast<int>(musicoversigt.size()); ++i) {
+    if (matchesSearch(musicoversigt[i].album_name, search)) {
+      foundIndices.push_back(i);
+    }
+  }
+
+  // Start øverst, når søgeteksten ændres.
+  static std::string previousSearch;
+  if (previousSearch != keybuffer1) {
+    scrollPos = 0.0f;
+    scrollVel = 0.0f;
+    previousSearch = keybuffer1;
+  }
   // ---- KINETIC SCROLL ---------------------------------------
   scrollVel *= friction;
   scrollPos += scrollVel;
   if (fabs(scrollVel) < 0.01f) scrollVel = 0;
-  int totalRows   = (int)ceil((float)musicoversigt.size() / itemsPerRow);
+  int totalRows = (static_cast<int>(foundIndices.size()) + itemsPerRow - 1) / itemsPerRow;  
   int visibleRows = search_viewHeight / rowHeight;
   float maxScroll = std::max(0.0f, (float)(totalRows - visibleRows) * rowHeight);
   if (scrollPos < 0) {
-      scrollPos = 0;
-      scrollVel = 0;
+    scrollPos = 0;
+    scrollVel = 0;
   } else if (scrollPos > maxScroll) {
-      scrollPos = maxScroll;
-      scrollVel = 0;
+    scrollPos = maxScroll;
+    scrollVel = 0;
   }
   // ---- CALC --------------------------------------------------
   int firstRow   = (int)(scrollPos / rowHeight);
@@ -2035,18 +2558,17 @@ void musicoversigt_class::show_search_music_oversigt1(GLuint normal_icon,GLuint 
   }
   strcpy(searchstring,keybuffer);
   if (strcmp(searchstring,"")!=0) {
-    renderer.AddText(&myfont, 300, 180 ,searchstring,1,1,1,1);
+    renderer.AddText(&myfont_search_bar, 400, 120 ,searchstring,1,1,1,1);
     // if (cursor) glcRenderString("_"); else glcRenderString(" ");
   }
-  for (int i = 0; i < visibleItems && (sofset+i) < musicoversigt.size();i++) {
-    int index = sofset + i;
+  for (int i = 0; i < visibleItems && (sofset + i) < static_cast<int>(foundIndices.size()); ++i) {
+    // Det oprindelige indeks bruges til at hente og vælge albummet.
+    int index = foundIndices[sofset + i];
+    // Placeringen beregnes ud fra rækkefølgen i søgeresultaterne.
     int col = i % itemsPerRow;
     int row = i / itemsPerRow;
-    int x = startX + col * itemWidth + 40;
+    int x = startX + col * itemWidth;
     int y = startY + row * rowHeight - subOff - 20;
-    draw_music_search_item( x, y, index, normal_icon, normal_icon , back_icon, music_select_iconnr);
+    draw_music_search_item( x, y, index, normal_icon, normal_icon, back_icon, music_select_iconnr);
   }
 }
-
-
-

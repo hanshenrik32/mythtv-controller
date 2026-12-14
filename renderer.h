@@ -90,6 +90,8 @@ class Renderer {
     void DrawRawLines(const std::vector<TextureVertex>& lineVertices,GLenum primitive,float lineWidth,GLenum srcBlend,GLenum dstBlend);
     float GetTextWidth(MFont* font, const std::string& text);
 
+    void AddTextureRect3D(GLuint texture,float x, float y,float w, float h,float angleX, float angleY,float r = 1.0f,float g = 1.0f,float b = 1.0f,float a = 1.0f);
+
     void End();
     // void End2();
     int HitTest(float mx, float my);

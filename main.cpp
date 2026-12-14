@@ -32,6 +32,11 @@
 
 #include <X11/Xlib.h>
 
+#include <ifaddrs.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <netdb.h>
+#include <cstdio>
 
 #include "main.h"
 #include "renderer.h"
@@ -63,6 +68,11 @@ static int movieWindow=0;
 static int mainWindow=0;
 bool movieWindowVisible = false;
 
+
+// fmod info class
+
+fmod_control fmod_system_view;
+
 char systemcommand[8192];
 bool vis_error = false;
 int vis_error_timeout=0;
@@ -83,6 +93,15 @@ unsigned int musicoversigt_antal=0;                       // antal aktive sange
 char music_db_update_loader[256];                         //
 int music_select_iconnr;                                  // selected icon
 
+int setup_icon_over=0;
+int menu_icon_over=0;
+float menu_icon_rcolor=0.65f;
+float menu_icon_gcolor=0.65f;
+float menu_icon_bcolor=0.65f;
+
+
+
+
 // json
 
 Json::Value iRoot;
@@ -95,8 +114,8 @@ Json::Reader reader;
 
 // sound system include fmod
 #if defined USE_FMOD_MIXER
-#include "/opt/mythtv-controller/fmodstudioapi20311linux/api/core/inc/fmod.hpp"
-#include "/opt/mythtv-controller/fmodstudioapi20311linux/api/core/inc/fmod_errors.h"
+#include "/opt/mythtv-controller/fmodstudioapi20400linux/api/core/inc/fmod.hpp"
+#include "/opt/mythtv-controller/fmodstudioapi20400linux/api/core/inc/fmod_errors.h"
 #endif
 
 #ifdef USE_FMOD_MIXER
@@ -151,7 +170,9 @@ MFont myfont_tv_guide_overskrift;
 MFont myfont_mini;
 MFont myfont_torrent_overskrift;
 MFont myfont_torrent_list;
+MFont myfont_torrent_options;
 MFont myfont_search_bar;
+MFont myfont_debug_font;
 
 fontctrl aktivfont;                                                             // font control (default aktiv font all over (if opencl))
 
@@ -196,7 +217,6 @@ int tvvisvalgttype=1;
 
 
 
-char avalible_device[10][256];			                    // sound system devises list
 int numbersofsoundsystems=0;                              // antal devices
 char configdeviceid[256];                               // music device name
 char configmythsoundsystem[256];	                   		// selected soundsystem output device 0 = default
@@ -241,6 +261,7 @@ GLuint streambutton;
 GLuint spotify_search;
 GLuint spotify_search_back;
 GLuint _textureIdloading;
+GLuint _textureIdwifistatus;
 
 GLuint _textureId_song; 	                // folder image
 GLuint _textureIdpup;
@@ -255,12 +276,12 @@ GLuint _textureIdplayinfo;
 GLuint _textureIdtv;
 GLuint _textureIdfilm_aktiv;
 GLuint moviebutton_2;
-GLuint streambutton_2;
 GLuint radiobutton1;
 GLuint _textureIdmusic;
 GLuint _textureIdmusic_aktiv;
 GLuint _textureIdback; 	                  //
 GLuint _textureId_dir; 	                  // folder image
+GLuint _textureId_dir_radio; 	                  // folder image
 GLuint onlineradio320;                    //
 GLuint onlineradio_empty;
 GLuint tidal_big_search_bar_artist;       // big search bar used by tidal search
@@ -281,7 +302,7 @@ GLuint _texturempause;
 GLuint _texturelock;
 GLuint setuptexture;
 
-GLuint _textureId28; 	                    // dir playlist_icon
+// GLuint _textureId28; 	                    // dir playlist_icon
 GLuint music_big_search_bar_artist;       // big search bar used by tidal search
 GLuint music_big_search_bar_track;         // big search bar used by tidal search
 GLuint music_big_search_bar_album;
@@ -316,6 +337,11 @@ GLuint screenshot7;
 GLuint screenshot8;
 GLuint screenshot9;
 GLuint screenshot10;
+GLuint screenshot11;
+GLuint screenshot12;
+GLuint screenshot13;
+GLuint screenshot14;
+GLuint screenshot15;
 
 GLuint texturedot;
 GLuint gfxlande[80];                      // gfx lande array
@@ -332,11 +358,6 @@ GLuint _defaultdvdcover_mask;
 GLuint _textureloadfile;
 GLuint spotify_askplay;
 GLuint spotify_askopen;
-
-GLuint _textureId22;
-GLuint _textureId23;
-GLuint _textureId24;
-
 GLuint analog_clock_background;
 
 GLuint _textureId9_askbox;
@@ -442,10 +463,6 @@ int do_play_tidal=0;
 
 int orgwinsizex,orgwinsizey;
 
-GLuint setupkeysbar1;                       // bruges af setup
-GLuint setupkeysbar2;                       // bruges af setup
-
-
 // aktiv stream play
 int stream_playnr=0;                                      //
 char stream_playing_name[80];                             //
@@ -547,7 +564,7 @@ char movie_search_name[80];                             // name to use thewn sea
 char playlistfilename[512];                             // name to use thewn save playlist
 FILE *logfile=NULL;                   // global logfile
 
-char confighostip[256];				                          // this host ip adress
+std::vector<ip_info> confighostip;                      // this host ip adress
 char confighostwlanname[256];				                    // wlan netid name
 char confighostname[256];                               // this hostname
 char configdefaultplayer[256];				                  // default player
@@ -608,6 +625,8 @@ GLuint torrent_background;
 GLuint setuptorrent_background;
 GLuint setuptidalback;
 GLuint setupbackend;
+GLuint _texturesetupwifi;
+GLuint _texturesetupabout;
 GLuint textureId_uv2;
 
 
@@ -704,6 +723,8 @@ int swknapnr=0;                                           //
 
 bool do_show_setup_screen = false;                        // Show screen setuo view
 bool do_show_setup_tema = false;                          // show tema setup view
+bool do_show_setup_wifi = false;
+bool do_show_setup_about = false;
 bool do_show_setup_sound = false;                         // Show sound setup view
 
 bool firsttime_xmltvupdate = true;                      // update tvguide xml files first start (force)
@@ -724,11 +745,11 @@ int debugmode=0;                                          // 64 = radio station 
 
 
 
-char keybuffer[512];                                    // keyboard buffer
-std::string keybuffer1;
-unsigned int keybufferindex=0;                          // keyboard buffer index
+char keybuffer[512];                                      // keyboard buffer
+std::string keybuffer1;                                   // new keyboard buffer used by multi line editor
+unsigned int keybufferindex=0;                            // keyboard buffer index
 bool keybufferopenwin=false;
-const int TEMA_ANTAL=10;                                                        // numbers of tema
+const int TEMA_ANTAL=15;                                  // numbers of tema
 bool do_show_torrent = false;
 bool do_show_torrent_options = false;
 bool do_show_torrent_options_move = false;
@@ -781,11 +802,11 @@ bool show_volume_info = false;                        	  // show vol info
 int show_volume_info_timeout=0;                   		    // time out to close vol info again
 int vis_volume_timeout=120;
 
-class config_icons config_menu; // config icons used in menu
+class config_icons config_menu;                           // config icons used in menu
 
 // Multi line editor **************************************************************************
 
-
+// call sample
 /*
 void mouse(int button, int state, int mouseX, int mouseY)
 {
@@ -1376,15 +1397,16 @@ private:
 
 // ***********************************************************************************************
 
+
 struct dirmusic_list_type {
-    char name[200];
+    // char name[200];
     std::string name1;
     unsigned int songlength;
     int aktiv;
 };
 
 struct dirmusic_dirs_type {
-    char dirname[20];
+    // char dirname[20];
     std::string dirname1;
     int dirid;
     GLuint _textureId;
@@ -1737,7 +1759,7 @@ float pixelToGLY(float y) {
 
 // ********************************************************************************************
 //
-// draw playing movie status over movie
+// draw playing movie status overlay on movie
 //
 // ********************************************************************************************
 
@@ -1811,6 +1833,85 @@ void DrawMovieStatusInfo() {
   }
 }
 
+// *************************************************************************************
+//
+// Display analog clock on full screen
+//
+// *************************************************************************************
+
+
+void display_analog_clock() {
+  static float angleHour = 0,angleMin  = 0,angleSec  = 0;
+  static float last_angleSec=0.0f;  
+  static time_t today=0;
+  if (analog_clock_background) renderer.AddTextureRect(0,analog_clock_background, 1, 1, 1920, 1080,1,1,1,1);
+  // Markeringerne rundt om uret
+  float angle1min = M_PI / 30.0f;
+  float cx = 1920.0f * 0.5f;
+  float cy = 1080.0f * 0.5f;
+  float clockRadius = 400.0f;
+  float minStart  = clockRadius * 0.87f;
+  float minEnd    = clockRadius * 0.95f;
+  float stepStart = clockRadius * 0.85f;
+  float stepEnd   = clockRadius * 0.95f;
+  for (int i = 0; i < 60; i++) {
+      float angle = i * angle1min - M_PI / 2.0f;
+      float start;
+      float end;
+      float r;
+      float g;
+      float b;
+      float width;
+      if (i % 5 == 0) {
+          // 5-sekunders markering
+          start = stepStart;
+          end   = stepEnd;
+          r     = 1.0f;
+          g     = 0.0f;
+          b     = 0.0f;
+          width = 5.0f;
+      } else {
+          // Sekundmarkering
+          start = minStart;
+          end   = minEnd;
+          r     = 1.0f;
+          g     = 1.0f;
+          b     = 1.0f;
+          width = 2.0f;
+      }
+      float x1 = cx + cosf(angle) * start;
+      float y1 = cy + sinf(angle) * start;
+      float x2 = cx + cosf(angle) * end;
+      float y2 = cy + sinf(angle) * end;
+      renderer.AddThickLine(x1, y1,x2, y2,width,r, g, b, 1.0f);
+  }
+
+  // show clock hands
+  time_t nowt = time(nullptr);
+  tm *t = localtime(&nowt);
+  // minutter + sekunder giver glidende minutviser
+  angleMin = ((t->tm_min + t->tm_sec / 60.0f) * 2.0f * M_PI) / 60.0f;
+  // timer + minutter giver glidende timeviser
+  angleHour = ((t->tm_hour % 12 + t->tm_min / 60.0f) * 2.0f * M_PI) / 12.0f;
+  // timeviser
+  renderer.DrawHand(cx,cy,clockRadius*0.65f,angleHour,6.0f,0,1,1,1);
+  // minutviser
+  renderer.DrawHand(cx,cy, clockRadius*0.80f, angleMin, 4.0f, 0,1,1,1);
+  // Flydende sekundviser
+  using Clock = std::chrono::system_clock;
+  auto now = Clock::now();
+  auto millisecondsSinceEpoch = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
+  // Position inden for det aktuelle minut: 0.0 til under 60.0
+  double seconds = static_cast<double>(millisecondsSinceEpoch % 60000) / 1000.0;
+  // 0 sekunder skal pege lige op
+  angleSec = static_cast<float>(seconds / 60.0 * 2.0 * M_PI - M_PI / 2.0);
+  float handLength = clockRadius * 0.90f;
+  float secX = cx + cosf(angleSec) * handLength;
+  float secY = cy + sinf(angleSec) * handLength;
+  renderer.AddThickLine(cx, cy,secX, secY,3.0f,1.0f, 1.0f, 1.0f, 1.0f);
+}
+
+
 
 // *************************************************************************************
 //
@@ -1878,7 +1979,7 @@ void display() {
     visur = false;                                    // if (debug) printf("Start screen saver timer.\n");
     saver_irq = false;
   } else {
-//      rawtime1=rawtime+(60*2);             // x minuter hentet i config
+  //      rawtime1=rawtime+(60*2);             // x minuter hentet i config
     visur = false;                        // if (debug) printf("Start screen saver timer.\n");
     saver_irq = false;                    // start screen saver
   }
@@ -1926,74 +2027,10 @@ void display() {
         float centerx=1920/2;
         float centery=1080/2;
       if ((streamoversigt.stream_is_playing==false) && (radiooversigt.playing==false) && (tidal_oversigt.get_tidal_playing_flag()== false) && (musicoversigt.play()==false) && (film_oversigt.film_is_playing==false)) {
-        if (analog_clock_background) renderer.AddTextureRect(0,analog_clock_background, 1, 1, 1920, 1080,1,1,1,1);
-        // Markeringerne rundt om uret
-        float angle1min = M_PI / 30.0f;
-        float cx = 1920.0f * 0.5f;
-        float cy = 1080.0f * 0.5f;
-        float clockRadius = 400.0f;
-        float minStart  = clockRadius * 0.87f;
-        float minEnd    = clockRadius * 0.95f;
-        float stepStart = clockRadius * 0.85f;
-        float stepEnd   = clockRadius * 0.95f;
-        for (int i = 0; i < 60; i++) {
-            float angle = i * angle1min - M_PI / 2.0f;
-            float start;
-            float end;
-            float r;
-            float g;
-            float b;
-            float width;
-            if (i % 5 == 0) {
-                // 5-sekunders markering
-                start = stepStart;
-                end   = stepEnd;
-                r     = 1.0f;
-                g     = 0.0f;
-                b     = 0.0f;
-                width = 5.0f;
-            } else {
-                // Sekundmarkering
-                start = minStart;
-                end   = minEnd;
-                r     = 1.0f;
-                g     = 1.0f;
-                b     = 1.0f;
-                width = 2.0f;
-            }
-            float x1 = cx + cosf(angle) * start;
-            float y1 = cy + sinf(angle) * start;
-            float x2 = cx + cosf(angle) * end;
-            float y2 = cy + sinf(angle) * end;
-            renderer.AddThickLine(x1, y1,x2, y2,width,r, g, b, 1.0f);
-        }
-
-        // show clock hands
-        time_t nowt = time(nullptr);
-        tm *t = localtime(&nowt);
-        // minutter + sekunder giver glidende minutviser
-        angleMin = ((t->tm_min + t->tm_sec / 60.0f) * 2.0f * M_PI) / 60.0f;
-        // timer + minutter giver glidende timeviser
-        angleHour = ((t->tm_hour % 12 + t->tm_min / 60.0f) * 2.0f * M_PI) / 12.0f;
-        // timeviser
-        renderer.DrawHand(cx,cy,clockRadius*0.65f,angleHour,6.0f,0,1,1,1);
-        // minutviser
-        renderer.DrawHand(cx,cy, clockRadius*0.80f, angleMin, 4.0f, 0,1,1,1);
-        // Flydende sekundviser
-        using Clock = std::chrono::system_clock;
-        auto now = Clock::now();
-        auto millisecondsSinceEpoch = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
-        // Position inden for det aktuelle minut: 0.0 til under 60.0
-        double seconds = static_cast<double>(millisecondsSinceEpoch % 60000) / 1000.0;
-        // 0 sekunder skal pege lige op
-        float angleSec = static_cast<float>(seconds / 60.0 * 2.0 * M_PI - M_PI / 2.0);
-        float handLength = clockRadius * 0.90f;
-        float secX = cx + cosf(angleSec) * handLength;
-        float secY = cy + sinf(angleSec) * handLength;
-        renderer.AddThickLine(cx, cy,secX, secY,3.0f,1.0f, 1.0f, 1.0f, 1.0f);
+        display_analog_clock();
       } else {
         // Music is playing
-        // vis spectum as screen saver
+        // calculate spectrum as screen saver
         float uvxpos=100;
         float high;
         for(int qq=0;qq<55;qq++) {
@@ -2018,15 +2055,17 @@ void display() {
         }
       }
     }
-    if (urtype == MUSICMETER3) {
+
+    if ((snd) && (urtype == MUSICMETER3)) {
       saver_musicmeter.DrawPlasmaVortex(
         960.0f,     // center X
         540.0f,     // center Y
         400.0f,     // radius
         0.5        // 0.0 - 1.0
-      );
-      
+      );   
       saver_musicmeter.DrawAudioRing();
+    } else {
+      display_analog_clock();
     }
     if (urtype == PLASMA) {
       drawPlasma(1920,1080);
@@ -2049,37 +2088,63 @@ void display() {
     // icon 1
     if (vis_radio_or_music_oversigt) {
       glLoadName(82);                                                           // Info icon nr 82 spotify
-      renderer.AddTextureRect(82,spotifybutton,config_menu.config_spotifyx,config_menu.config_spotifyy,iconsizex,iconsizex,1,1,1,1);
+      if (menu_icon_over==1) renderer.AddTextureRect(82,spotifybutton,config_menu.config_spotifyx,config_menu.config_spotifyy,config_menu.config_spotify_sizx,config_menu.config_spotify_sizy,1,1,1,1);
+      else renderer.AddTextureRect(82,spotifybutton,config_menu.config_spotifyx,config_menu.config_spotifyy,config_menu.config_spotify_sizx,config_menu.config_spotify_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
     } else {
       // play info icon
       if ((vis_music_oversigt) || (vis_radio_oversigt) || (vis_film_oversigt) || (vis_stream_oversigt) || (vis_spotify_oversigt) || (vis_tidal_oversigt)) {
-          glLoadName(27);                                                           // Info icon nr 27
-          renderer.AddTextureRect(27,_textureIdplayinfo,config_menu.config_playinfox,config_menu.config_playinfoy,iconsizex,iconsizex,1,1,1,1);
+        glLoadName(27);                                                           // Info icon nr 27
+        if (menu_icon_over==1) renderer.AddTextureRect(27,_textureIdplayinfo,config_menu.config_playinfox,config_menu.config_playinfoy,config_menu.config_playinfo_sizx,config_menu.config_playinfo_sizy,1,1,1,1);
+        else renderer.AddTextureRect(27,_textureIdplayinfo,config_menu.config_playinfox,config_menu.config_playinfoy,config_menu.config_playinfo_sizx,config_menu.config_playinfo_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
       } else {
-          // tv
-          glLoadName(1);                                                            // Tv guide icon nr 1
-          renderer.AddTextureRect(1,_textureIdtv,config_menu.config_tvguidex,config_menu.config_tvguidey,iconsizex,iconsizex,1,1,1,1);
+        // tv
+        glLoadName(1);                                                            // Tv guide icon nr 1
+        if (menu_icon_over==1) renderer.AddTextureRect(1,_textureIdtv,config_menu.config_tvguidex,config_menu.config_tvguidey,config_menu.config_tvguide_sizx,config_menu.config_tvguide_sizy,1.0f,1.0f,1.0f,1);
+        else renderer.AddTextureRect(1,_textureIdtv,config_menu.config_tvguidex,config_menu.config_tvguidey,config_menu.config_tvguide_sizx,config_menu.config_tvguide_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
       }
     }
+
     // Icon 2
+    /*
     if (vis_radio_oversigt) {
-      renderer.AddTextureRect(80,radiobutton,config_menu.config_tidal1x,config_menu.config_tidal1y,iconsizex,iconsizex,1,1,1,1);
+      printf("vis_radio = true \n");
+    }
+    if (ask_open_dir_or_play_music) {
+      printf(",    ask_open_dir_or_play_music = true \n");
+    }
+    if (vis_stream_or_movie_oversigt) {
+      printf(",    vis_stream_or_movie_oversigt = true \n");
+    }
+    if (vis_film_oversigt) {
+      printf(",    vis_film_oversigt = true \n");
+    }
+    */
+
+    if (vis_radio_oversigt) {
+      renderer.AddTextureRect(80,radiobutton,config_menu.config_radio1x,config_menu.config_radio1y,config_menu.config_radio1_sizx,config_menu.config_radio1_sizy,1,1,1,1);
     }
     if (vis_radio_or_music_oversigt) {
       glLoadName(83);
       // printf("Show icon 2 1\n");                                                   // Info icon nr 83 tidal
-      if (vis_radio_oversigt==false) renderer.AddTextureRect(83,tidalbutton,config_menu.config_spotify1x,config_menu.config_spotify1y,iconsizex,iconsizex,1,1,1,1);
+      if (vis_radio_oversigt==false) {
+        if (menu_icon_over==2) 
+          renderer.AddTextureRect(83,tidalbutton,config_menu.config_tidalx,config_menu.config_tidaly,config_menu.config_tidal_sizx,config_menu.config_tidal_sizy,1,1,1,1);
+        else 
+          renderer.AddTextureRect(83,tidalbutton,config_menu.config_tidalx,config_menu.config_tidaly,config_menu.config_tidal_sizx,config_menu.config_tidal_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
+      }
     } else if (vis_film_oversigt) {
       if (vis_film_oversigt) {
         if (vis_stream_or_movie_oversigt) {
-          renderer.AddTextureRect(3,_textureIdfilm_aktiv,config_menu.config_musicx,config_menu.config_musicy,iconsizex,iconsizex,1,1,1,1);
+          if (menu_icon_over==3) renderer.AddTextureRect(3,_textureIdfilm_aktiv,config_menu.config_movie1x,config_menu.config_movie1y,config_menu.config_movie1_sizx,config_menu.config_movie1_sizy,1,1,1,1); // renderer.AddTextureRect(3,_textureIdfilm_aktiv,config_menu.config_moviestreamx,config_menu.config_moviestreamy,config_menu.config_moviestream_sizx,config_menu.config_moviestream_sizy,1,1,1,1);
+          else renderer.AddTextureRect(3,_textureIdfilm_aktiv,config_menu.config_movie1x,config_menu.config_movie1y,config_menu.config_movie1_sizx,config_menu.config_movie1_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1); // renderer.AddTextureRect(3,_textureIdfilm_aktiv,config_menu.config_moviestreamx,config_menu.config_moviestreamy,config_menu.config_moviestream_sizx,config_menu.config_moviestream_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
         } else {
-          renderer.AddTextureRect(3,_textureIdfilm_aktiv,config_menu.config_spotify1x,config_menu.config_spotify1y,iconsizex,iconsizex,1,1,1,1);
+          renderer.AddTextureRect(3,_textureIdfilm_aktiv,config_menu.config_movie1x,config_menu.config_movie1y,config_menu.config_movie1_sizx,config_menu.config_movie1_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
         }
       } else {
         glLoadName(80);           
         // printf("Show icon 2 2\n");                                                   // Info icon nr stream
-        renderer.AddTextureRect(84,streambutton,config_menu.config_spotify1x,config_menu.config_spotify1y,iconsizex,iconsizex,1,1,1,1);
+        if (menu_icon_over==2) renderer.AddTextureRect(84,streambutton,config_menu.config_spotify1x,config_menu.config_spotify1y,config_menu.config_spotify1_sizx,config_menu.config_spotify1_sizy,1,1,1,1);
+        else renderer.AddTextureRect(84,streambutton,config_menu.config_spotify1x,config_menu.config_spotify1y,config_menu.config_spotify1_sizx,config_menu.config_spotify1_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
       }
       if (vis_stream_or_movie_oversigt) {
 
@@ -2087,11 +2152,11 @@ void display() {
     } else if (vis_spotify_oversigt) {
       glLoadName(2);
       // printf("Show icon 2 3\n");                                                   // Info icon nr 82 spotify
-      renderer.AddTextureRect(2,spotifybutton1,config_menu.config_tidal1x,config_menu.config_tidal1y,iconsizex,iconsizex,1,1,1,1); // config_mediay
+      renderer.AddTextureRect(2,spotifybutton1,config_menu.config_tidal1x,config_menu.config_tidal1y,config_menu.config_tidal1_sizx,config_menu.config_tidal1_sizy,1,1,1,1); // config_mediay
     } else if (vis_tidal_oversigt) {
       glLoadName(83);
       // printf("Show icon 2 4\n");                                                   // Info icon nr 83 tidal
-      renderer.AddTextureRect(83,tidalbutton1,config_menu.config_tidal1x,config_menu.config_tidal1y,iconsizex,iconsizex,1,1,1,1);
+      renderer.AddTextureRect(83,tidalbutton1,config_menu.config_tidal1x,config_menu.config_tidal1y,config_menu.config_tidal1_sizx,config_menu.config_tidal1_sizy,1,1,1,1);
     } else {
       if (vis_film_oversigt) {
         glLoadName(3);
@@ -2100,30 +2165,32 @@ void display() {
       } else if (vis_stream_oversigt) {
         glLoadName(3);
         // printf("Show stream icon 2 6\n");                                                   // film icon name 3
-        renderer.AddTextureRect(3,streambutton,config_menu.config_spotify1x,config_menu.config_spotify1y,iconsizex,iconsizex,1,1,1,1);
+        renderer.AddTextureRect(3,streambutton,config_menu.config_media1x,config_menu.config_media1y,config_menu.config_media1_sizx,config_menu.config_media1_sizy,1,1,1,1);
       } else if (vis_music_oversigt) {
         // printf("Show icon 2 7\n");
         glLoadName(2); 			// Overwrite the first name in the buffer
-        renderer.AddTextureRect(2,_textureIdmusic_aktiv,config_menu.config_music_activex,config_menu.config_music_activey,iconsizex,iconsizex,1,1,1,1);
+        renderer.AddTextureRect(2,_textureIdmusic_aktiv,config_menu.config_music_activex,config_menu.config_music_activey,config_menu.config_music_active_sizx,config_menu.config_music_active_sizy,1,1,1,1);
       } else if (vis_radio_oversigt) {
         // printf("Show icon 2 8\n");
         glLoadName(2); 			// Overwrite the first name in the buffer
-        renderer.AddTextureRect(2,radiobutton1,config_menu.config_radio1x,config_menu.config_radio1y,iconsizex,iconsizex,1,1,1,1);
+        renderer.AddTextureRect(2,radiobutton1,config_menu.config_radio1x,config_menu.config_radio1y,config_menu.config_radio1_sizx,config_menu.config_radio1_sizy,1,1,1,1);
       } else if (vis_spotify_oversigt) {          
         glLoadName(2); 			// Overwrite the first name in the buffer
         // printf("Show icon 2 9\n");
-        renderer.AddTextureRect(2,_textureIdmusic,config_menu.config_spotify1x,config_menu.config_spotify1y,iconsizex,iconsizex,1,1,1,1);
+        renderer.AddTextureRect(2,_textureIdmusic,config_menu.config_spotify1x,config_menu.config_spotify1y,config_menu.config_spotify1_sizx,config_menu.config_spotify1_sizy,1,1,1,1);
       } else if (vis_tidal_oversigt) {
         glLoadName(2); 			// Overwrite the first name in the buffer
         // printf("Show icon 2 10\n");
-        renderer.AddTextureRect(2,_textureIdmusic,config_menu.config_tidalx,config_menu.config_tidaly,iconsizex,iconsizex,1,1,1,1);
+        renderer.AddTextureRect(2,_textureIdmusic,config_menu.config_tidalx,config_menu.config_tidaly,config_menu.config_tidal_sizx,config_menu.config_tidal_sizy,1,1,1,1);
       } else {
         if (vis_stream_or_movie_oversigt) {
-          renderer.AddTextureRect(84,streambutton,config_menu.config_spotify1x,config_menu.config_spotify1y,iconsizex,iconsizex,1,1,1,1);
+          if (menu_icon_over==2) renderer.AddTextureRect(84,streambutton,config_menu.config_mediax,config_menu.config_mediay,config_menu.config_media_sizx,config_menu.config_media_sizy,1,1,1,1);
+          else renderer.AddTextureRect(84,streambutton,config_menu.config_mediax,config_menu.config_mediay,config_menu.config_media_sizx,config_menu.config_media_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
         } else {
           glLoadName(2); 			// Overwrite the first name in the buffer
-          // printf("Show icon 2 11\n");
-          renderer.AddTextureRect(2,_textureIdmusic,config_menu.config_musicx,config_menu.config_musicy,iconsizex,iconsizex,1,1,1,1);
+          // printf("Show icon 2 music\n");
+          if (menu_icon_over==2) renderer.AddTextureRect(2,_textureIdmusic,config_menu.config_musicx,config_menu.config_musicy,config_menu.config_music_sizx,config_menu.config_music_sizy,1,1,1,1);
+          else renderer.AddTextureRect(2,_textureIdmusic,config_menu.config_musicx,config_menu.config_musicy,config_menu.config_music_sizx,config_menu.config_music_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
         }
       }
     }
@@ -2134,34 +2201,38 @@ void display() {
       // printf("Show icon 3 1\n");
       glLoadName(80); 			                                                  // radio icon name 80
       if (vis_radio_oversigt==false) {
-        renderer.AddTextureRect(80,radiobutton,config_menu.config_movie1x,config_menu.config_movie1y,iconsizex,iconsizex,1,1,1,1);
+        if (menu_icon_over==3) renderer.AddTextureRect(80,radiobutton,config_menu.config_radiox,config_menu.config_radioy,config_menu.config_radio_sizx,config_menu.config_movie1_sizy,1,1,1,1);
+        else renderer.AddTextureRect(80,radiobutton,config_menu.config_radiox,config_menu.config_radioy,config_menu.config_radio_sizx,config_menu.config_radio_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
       } else {
-        renderer.AddTextureRect(23,_textureIdpup,config_menu.config_upx,config_menu.config_upy,iconsizex,iconsizex,1,1,1,1);
+        if (menu_icon_over==3) renderer.AddTextureRect(23,_textureIdpup,config_menu.config_upx,config_menu.config_upy,config_menu.config_up_sizx,config_menu.config_up_sizy,1,1,1,1);
+        else renderer.AddTextureRect(23,_textureIdpup,config_menu.config_upx,config_menu.config_upy,config_menu.config_up_sizx,config_menu.config_up_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
       }
-
     } else if (vis_stream_or_movie_oversigt) {
       if (vis_film_oversigt) {
-        renderer.AddTextureRect(23,_textureIdpup,config_menu.config_upx,config_menu.config_upy,iconsizex,iconsizex,1,1,1,1);
+        renderer.AddTextureRect(23,_textureIdpup,config_menu.config_upx,config_menu.config_upy,config_menu.config_up_sizx,config_menu.config_up_sizy,1,1,1,1);
       } else {
         glLoadName(3);    
-        // printf("Show icon 2\n");                                                       // Info icon nr movie
-        renderer.AddTextureRect(3,moviebutton,config_menu.config_movie1x,config_menu.config_movie1y,iconsizex,iconsizex,1,1,1,1);
+        // printf("Show icon 3\n");                                                       // movie icon
+        if (menu_icon_over==3) renderer.AddTextureRect(3,moviebutton,config_menu.config_moviex,config_menu.config_moviey,config_menu.config_movie_sizx,config_menu.config_movie_sizy,1,1,1,1);
+        else renderer.AddTextureRect(3,moviebutton,config_menu.config_moviex,config_menu.config_moviey,config_menu.config_movie_sizx,config_menu.config_movie_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
       }
     } else {
       //icon pil up
       if ((vis_music_oversigt) || (vis_film_oversigt) || (vis_radio_oversigt) || (vis_stream_oversigt) || (vis_spotify_oversigt) || (vis_tidal_oversigt)) {
           glLoadName(23); 			// Overwrite the first name in the buffer
           // printf("Show icon 3\n");
-          renderer.AddTextureRect(23,_textureIdpup,config_menu.config_upx,config_menu.config_upy,iconsizex,iconsizex,1,1,1,1);
+          if (menu_icon_over==3) renderer.AddTextureRect(23,_textureIdpup,config_menu.config_upx,config_menu.config_upy,config_menu.config_up_sizx,config_menu.config_up_sizy,1,1,1,1);
+          else renderer.AddTextureRect(23,_textureIdpup,config_menu.config_upx,config_menu.config_upy,config_menu.config_up_sizx,config_menu.config_up_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
       } else {
         if ((vis_film_oversigt) || (vis_stream_oversigt)) {
           // printf("Show icon 4\n");
-          renderer.AddTextureRect(0,_textureIdfilm_aktiv,config_menu.config_moviex,config_menu.config_moviey,iconsizex,iconsizex,1,1,1,1);
+          if (menu_icon_over==3) renderer.AddTextureRect(0,_textureIdfilm_aktiv,config_menu.config_moviex,config_menu.config_moviey,config_menu.config_movie_sizx,config_menu.config_movie_sizy,1,1,1,1);
+          else renderer.AddTextureRect(0,_textureIdfilm_aktiv,config_menu.config_moviex,config_menu.config_moviey,config_menu.config_movie_sizx,config_menu.config_movie_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
         } else {
-
           glLoadName(13); 			// Overwrite the first name in the buffer
           // printf("Show icon 5\n");
-          renderer.AddTextureRect(13,moviebutton_2,config_menu.config_moviex,config_menu.config_moviey,iconsizex,iconsizex,1,1,1,1);
+          if (menu_icon_over==3) renderer.AddTextureRect(13,moviebutton_2,config_menu.config_moviestreamx,config_menu.config_moviestreamy,config_menu.config_moviestream_sizx,config_menu.config_moviestream_sizy,1,1,1,1);
+          else renderer.AddTextureRect(13,moviebutton_2,config_menu.config_moviestreamx,config_menu.config_moviestreamy,config_menu.config_moviestream_sizx,config_menu.config_moviestream_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
         }
       }
     }
@@ -2170,60 +2241,63 @@ void display() {
     if (vis_radio_or_music_oversigt) {
       if (vis_radio_oversigt==false) {
         glLoadName(81); 			                                                  // music icon name 81          
-        renderer.AddTextureRect(81,musicbutton,config_menu.config_recordedx,config_menu.config_recordedy,iconsizex,iconsizex,1,1,1,1);
+        if (menu_icon_over==4) renderer.AddTextureRect(81,musicbutton,config_menu.config_recordedx,config_menu.config_recordedy,config_menu.config_recorded_sizx,config_menu.config_recorded_sizy,1,1,1,1);
+        else renderer.AddTextureRect(81,musicbutton,config_menu.config_recordedx,config_menu.config_recordedy,config_menu.config_recorded_sizx,config_menu.config_recorded_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
       } else {
-        renderer.AddTextureRect(23,_textureIdpdown,config_menu.config_recordedx,config_menu.config_recordedy,iconsizex,iconsizex,1,1,1,1);
+        if (menu_icon_over==4) renderer.AddTextureRect(23,_textureIdpdown,config_menu.config_recordedx,config_menu.config_recordedy,config_menu.config_recorded_sizx,config_menu.config_recorded_sizy,1,1,1,1);
+        else renderer.AddTextureRect(23,_textureIdpdown,config_menu.config_recordedx,config_menu.config_recordedy,config_menu.config_recorded_sizx,config_menu.config_recorded_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
       }
     } else {
       // pil down
       if ((vis_music_oversigt) || (vis_film_oversigt) || (vis_radio_oversigt) || (vis_stream_oversigt) || (vis_spotify_oversigt) || (vis_tidal_oversigt)) {
         glLoadName(24); 			                                                // load film icon name
-        renderer.AddTextureRect(24,_textureIdpdown,config_menu.config_downx,config_menu.config_downy,iconsizex,iconsizex,1,1,1,1);
+        if (menu_icon_over==4) renderer.AddTextureRect(24,_textureIdpdown,config_menu.config_downx,config_menu.config_downy,config_menu.config_down_sizx,config_menu.config_down_sizy,1,1,1,1);
+        else renderer.AddTextureRect(24,_textureIdpdown,config_menu.config_downx,config_menu.config_downy,config_menu.config_down_sizx,config_menu.config_down_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
       } else {
         // recorded icon
         if (vis_recorded_oversigt) {
           glLoadName(4);                                                        //
-          renderer.AddTextureRect(4,_textureIdrecorded_aktiv,config_menu.config_recorded1x,config_menu.config_recorded1y,iconsizex,iconsizex,1,1,1,1);
+          renderer.AddTextureRect(4,_textureIdrecorded_aktiv,config_menu.config_recorded1x,config_menu.config_recorded1y,config_menu.config_recorded1_sizx,config_menu.config_recorded1_sizy,1,1,1,1);
         } else {
           glLoadName(4);                                                        //
-          renderer.AddTextureRect(4,_textureIdrecorded,config_menu.config_recordedx,config_menu.config_recordedy,iconsizex,iconsizex,1,1,1,1);
+          if (menu_icon_over==4) renderer.AddTextureRect(4,_textureIdrecorded,config_menu.config_recordedx,config_menu.config_recordedy,config_menu.config_recorded_sizx,config_menu.config_recorded_sizy,1,1,1,1);
+          else renderer.AddTextureRect(4,_textureIdrecorded,config_menu.config_recordedx,config_menu.config_recordedy,config_menu.config_recorded_sizx,config_menu.config_recorded_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
           // moviebutton_2
           // _textureIdrecorded
         }
       }
     }
+
     // Icon 5
     if (vis_radio_or_music_oversigt) {
       glLoadName(29);
-      renderer.AddTextureRect(29,_textureclosemain,config_menu.config_closex,config_menu.config_closey,iconsizex,iconsizex,1,1,1,1);
+      if (menu_icon_over==5) renderer.AddTextureRect(29,_textureclosemain,config_menu.config_closex,config_menu.config_closey,config_menu.config_close_sizx,config_menu.config_close_sizy,1,1,1,1);
+      else renderer.AddTextureRect(29,_textureclosemain,config_menu.config_closex,config_menu.config_closey,config_menu.config_close_sizx,config_menu.config_close_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
     }
-    if (vis_stream_or_movie_oversigt) {
+    if (vis_stream_or_movie_oversigt) {      
       glLoadName(29);
-      renderer.AddTextureRect(29,_textureclosemain,config_menu.config_closex,config_menu.config_closey,iconsizex,iconsizex,1,1,1,1);
+      if (menu_icon_over==5) renderer.AddTextureRect(29,_textureclosemain,config_menu.config_closex,config_menu.config_closey,config_menu.config_close_sizx,config_menu.config_close_sizy,1,1,1,1);
+      else renderer.AddTextureRect(29,_textureclosemain,config_menu.config_closex,config_menu.config_closey,config_menu.config_close_sizx,config_menu.config_close_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
     }
     if (vis_stream_oversigt) {
-      renderer.AddTextureRect(29,_textureclosemain,config_menu.config_closex,config_menu.config_closey,iconsizex,iconsizex,1,1,1,1);
+      if (menu_icon_over==5) renderer.AddTextureRect(29,_textureclosemain,config_menu.config_closex,config_menu.config_closey,config_menu.config_close_sizx,config_menu.config_close_sizy,1,1,1,1);
+      else renderer.AddTextureRect(29,_textureclosemain,config_menu.config_closex,config_menu.config_closey,config_menu.config_close_sizx,config_menu.config_close_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
     }
-
-
     if ((vis_film_oversigt) && (film_oversigt.get_search_view())) {
-      // 28
-      glLoadName(28);
-      /*
-      glBegin(GL_QUADS);
-      glTexCoord2f(0, 0); glVertex3f( config_menu.config_reset_searchx, config_menu.config_reset_searchy , 0.0);
-      glTexCoord2f(0, 1); glVertex3f( config_menu.config_reset_searchx, config_menu.config_reset_searchy+iconsizex , 0.0);
-      glTexCoord2f(1, 1); glVertex3f( config_menu.config_reset_searchx+iconsizex, config_menu.config_reset_searchy+iconsizex , 0.0);
-      glTexCoord2f(1, 0); glVertex3f( config_menu.config_reset_searchx+iconsizex, config_menu.config_reset_searchy , 0.0);
-      glEnd();
-      */
+      // 29
+      if (menu_icon_over==5) renderer.AddTextureRect(29,_textureclosemain,config_menu.config_closex,config_menu.config_closey,iconsizex,iconsizex,1,1,1,1);
+      else renderer.AddTextureRect(29,_textureclosemain,config_menu.config_closex,config_menu.config_closey,iconsizex,iconsizex,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
     }
     if (vis_uv_meter==false) {
       if ((!(vis_stream_or_movie_oversigt)) && (!(vis_radio_or_music_oversigt)) && (!(vis_music_oversigt)) && (!(vis_film_oversigt))  && (!(vis_recorded_oversigt)) &&  (!(vis_stream_oversigt)) && (!(vis_radio_oversigt)) && (!(vis_spotify_oversigt))&& (!(vis_tidal_oversigt)) && (!(show_status_update))) {
         // setup icon
         glLoadName(5);
-        if (do_show_setup) renderer.AddTextureRect(5,_texturesetupmenu_select,config_menu.config_setupx,config_menu.config_setupy,iconsizex,iconsizex,1,1,1,1);
-          else renderer.AddTextureRect(5,_texturesetupmenu,config_menu.config_setupx,config_menu.config_setupy,iconsizex,iconsizex,1,1,1,1);
+        if (do_show_setup) {
+          renderer.AddTextureRect(5,_texturesetupmenu_select,config_menu.config_setupx,config_menu.config_setupy,config_menu.config_setup_sizx,config_menu.config_setup_sizy,1,1,1,1);
+        } else {
+            if (menu_icon_over==5) renderer.AddTextureRect(5,_texturesetupmenu,config_menu.config_setupx,config_menu.config_setupy,config_menu.config_setup_sizx,config_menu.config_setup_sizy,1,1,1,1);
+            else renderer.AddTextureRect(5,_texturesetupmenu,config_menu.config_setupx,config_menu.config_setupy,config_menu.config_setup_sizx,config_menu.config_setup_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
+          }
       }
     }
     if ((vis_spotify_oversigt) && (firsttimespotifyupdate==false)) {
@@ -2237,11 +2311,13 @@ void display() {
     }
     if (vis_tidal_oversigt) {
         glLoadName(5);
-        renderer.AddTextureRect(5,spotify_search,config_menu.config_search_activex,config_menu.config_search_activey,iconsizex,iconsizex,1,1,1,1);
-    }
+        if (menu_icon_over==5) renderer.AddTextureRect(5,spotify_search,config_menu.config_search_activex,config_menu.config_search_activey,config_menu.config_search_active_sizx,config_menu.config_search_active_sizy,1,1,1,1);
+        else renderer.AddTextureRect(5,spotify_search,config_menu.config_search_activex,config_menu.config_search_activey,config_menu.config_search_active_sizx,config_menu.config_search_active_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
+      }
     if (vis_music_oversigt) {
         glLoadName(5);
-        renderer.AddTextureRect(5,spotify_search,config_menu.config_search_activex,config_menu.config_search_activey,iconsizex,iconsizex,1,1,1,1);
+        if (menu_icon_over==5) renderer.AddTextureRect(5,spotify_search,config_menu.config_search_activex,config_menu.config_search_activey,config_menu.config_search_active_sizx,config_menu.config_search_active_sizy,1,1,1,1);
+        else renderer.AddTextureRect(5,spotify_search,config_menu.config_search_activex,config_menu.config_search_activey,config_menu.config_search_active_sizx,config_menu.config_search_active_sizy,menu_icon_rcolor,menu_icon_gcolor,menu_icon_bcolor,1);
     }
     // show exit button
     if ((!(vis_music_oversigt)) && (!(vis_music_oversigt)) && (!(vis_tv_oversigt)) && (!(vis_film_oversigt)) && (!(vis_stream_oversigt)) && (!(vis_spotify_oversigt)) && (!(vis_tidal_oversigt)) && (!(vis_radio_oversigt)) && (!((do_show_spotify_search_oversigt)))) {
@@ -2252,6 +2328,10 @@ void display() {
 
   // tv guide view
   if ((visur==false) && (vis_tv_oversigt)) {
+    
+    // thread t4(&tv_oversigt::load_programs_images_thread,this);
+    // std::thread t4(&tv_oversigt::load_programs_images_thread, &aktiv_tv_oversigt);
+
     aktiv_tv_oversigt.show_tv_oversigt( tvvalgtrecordnr , tvsubvalgtrecordnr , do_update_xmltv_show);
     if (do_show_tv_kanal_info) {
       // do_zoom_tvprg_aktiv_nr=tvknapnr;
@@ -2260,15 +2340,15 @@ void display() {
       }
     }
   }
-
+  
   // show all types views
   if (visur==false) {
     if (vis_stream_oversigt) {
       // printf("vis_stream_oversigt\n");
-      streamoversigt.show_stream_oversigt1(normal_icon, 0, 1);
+      streamoversigt.show_stream_oversigt(1);
     }
     if (vis_radio_oversigt) {
-      radiooversigt.show_radio_oversigt1( _textureId_dir , 0 , _textureIdback , onlineradio320 , 0);
+      radiooversigt.show_radio_oversigt( _textureId_dir_radio , 0 , _textureIdback , onlineradio320 , 0);
     }
     // tidal stuf
     if (vis_tidal_oversigt) {
@@ -2279,15 +2359,15 @@ void display() {
         tidal_oversigt.show_tidal_search_oversigt(_textureId_dir, _textureId_song, _textureIdback, _textureIdback, tidal_selected_startofset, tidalknapnr, keybuffer1);
       }
     }
-    if (vis_music_oversigt) {    
-      if (do_show_music_search_oversigt == false) {
-        musicoversigt.show_music_oversigt1(_textureId_dir,_textureIdback,_textureId28,_mangley,music_key_selected);
+    if (vis_music_oversigt) {      
+      if ((do_show_music_search_oversigt == false) && (keybuffer1.length()==0)) {
+        musicoversigt.show_music_oversigt(music_key_selected);
       } else {
-        musicoversigt.show_search_music_oversigt1(_textureId_dir,_textureIdback,_textureId28,_mangley,music_key_selected);
+        musicoversigt.show_search_music_oversigt(music_key_selected);
       }
     } else if (vis_film_oversigt) {
       if (do_show_movie_search_oversigt==false) {
-        film_oversigt.show_film_oversigt1(0,film_select_iconnr);
+        film_oversigt.show_film_oversigt(0,film_select_iconnr);
       } else {
         film_oversigt.show_film_search_oversigt(0,film_select_iconnr);
       }
@@ -2298,24 +2378,26 @@ void display() {
     }
 
     // music select window for play or swap (id 20 play/22 swap)
-    if ((vis_music_oversigt) && (!(visur)) && (ask_open_dir_or_play_music) && (mknapnr>0)) {
+    if ((vis_music_oversigt || do_show_music_search_oversigt) && (!(visur)) && (ask_open_dir_or_play_music) && (mknapnr>0)) {
       if (dirmusic.numbersinlist()>0) {
         // window ask play ?
-        renderer.AddTextureRect(0,_textureId9_askbox, 500 , 200, 800, 600,1,1,1,1);
-        // play button
-        renderer.AddTextureRect(20,_textureIdplayicon, 520 , 680, 100, 100,1,1,1,1);
-        // 21 = close
-        renderer.AddTextureRect(22,_textureswap, 520+110 , 680, 100, 100,1,1,1,1);
+        renderer.AddTextureRect(0,_textureId9_askbox, config_menu.config_ask_open_dir_or_play_music_x ,config_menu.config_ask_open_dir_or_play_music_y, config_menu.config_ask_open_dir_or_play_music_sizex, config_menu.config_ask_open_dir_or_play_music_sizey,1,1,1,1);
+        // 20 = play button
+        if (menu_icon_over==20) renderer.AddTextureRect(20,_textureIdplayicon, config_menu.config_ask_open_dir_or_play_music_play_icon_x , config_menu.config_ask_open_dir_or_play_music_play_icon_y, config_menu.config_ask_open_dir_or_play_music_play_icon_sizex, config_menu.config_ask_open_dir_or_play_music_play_icon_sizey,1,1,1,1);
+        else renderer.AddTextureRect(20,_textureIdplayicon, config_menu.config_ask_open_dir_or_play_music_play_icon_x , config_menu.config_ask_open_dir_or_play_music_play_icon_y, config_menu.config_ask_open_dir_or_play_music_play_icon_sizex, config_menu.config_ask_open_dir_or_play_music_play_icon_sizey ,0.85f,0.85f,0.85f,1);
+        // 22 = swap
+        if (menu_icon_over==22) renderer.AddTextureRect(22,_textureswap, config_menu.config_ask_open_dir_or_play_music_swap_icon_x , config_menu.config_ask_open_dir_or_play_music_swap_icon_y, config_menu.config_ask_open_dir_or_play_music_swap_icon_sizex, config_menu.config_ask_open_dir_or_play_music_swap_icon_sizey,1,1,1,1);
+        else renderer.AddTextureRect(22,_textureswap, config_menu.config_ask_open_dir_or_play_music_swap_icon_x , config_menu.config_ask_open_dir_or_play_music_swap_icon_y, config_menu.config_ask_open_dir_or_play_music_swap_icon_sizex, config_menu.config_ask_open_dir_or_play_music_swap_icon_sizey,0.85f,0.85f,0.85f,1);
         std::string temprgtxt;
         temprgtxt = fmt::format("Nr of songs : {:<8} {:<20}",dirmusic.numbersinlist(),musicoversigt.get_album_name(mknapnr-1));
-        renderer.AddText(&myfont, 500 + 20 , 200 + 40 ,temprgtxt,1,1,1,1);
+         renderer.AddText(&myfont, config_menu.config_ask_open_dir_or_play_music_nr_of_songs_text_x , config_menu.config_ask_open_dir_or_play_music_nr_of_songs_text_y ,temprgtxt,1,1,1,1);
         // music cover
         GLuint cc_cover=musicoversigt.get_textureId(mknapnr-1);
         if (cc_cover==0) cc_cover=0;
-        renderer.AddTextureRect(20,cc_cover , 1040 , 250, 200, 200,1,1,1,1);
+        renderer.AddTextureRect(20,cc_cover , config_menu.config_ask_open_dir_or_play_music_icon_x , config_menu.config_ask_open_dir_or_play_music_icon_y , 200, 200,1,1,1,1);
         // show song list
         int i=0;
-        int dirmusiclistemax=20;
+        int dirmusiclistemax=16;
         while (((unsigned int) i<(unsigned int) dirmusic.numbersinlist()) && ((unsigned int) i<(unsigned int) dirmusiclistemax)) {	// er der nogle sange navne som skal vises
           char songname_path[256];
           std::string filepath1;
@@ -2324,11 +2406,11 @@ void display() {
           filepath1=songname_path;
           std::string show_filename = filepath1.substr(filepath1.find_last_of("/\\") + 1);
           if (aktiv==true) 
-            renderer.AddText(&myfont, 500 + 30 , 300 + 20 + (i*18) ,"[X]",1,1,1,1);
+            renderer.AddText(&myfont,  config_menu.config_ask_open_dir_or_play_music_x + 80 , config_menu.config_ask_open_dir_or_play_music_y + 120 + (i*18) ,"[X]",1,1,1,1);
           else 
-            renderer.AddText(&myfont, 500 + 30 , 300 + 20 + (i*18) ,"[ ]",1,1,1,1);
-          if (i==do_show_play_open_select_line+do_show_play_open_select_line_ofset) renderer.AddText(&myfont, 500 + 60 , 300 + 20 + (i*18) ,show_filename,0,1,0,1);
-          else renderer.AddText(&myfont, 500 + 60 , 300 + 20 + (i*18) ,show_filename,1,1,1,1);
+            renderer.AddText(&myfont,  config_menu.config_ask_open_dir_or_play_music_x + 80 , config_menu.config_ask_open_dir_or_play_music_y + 120 + (i*18) ,"[ ]",1,1,1,1);
+          if (i==do_show_play_open_select_line+do_show_play_open_select_line_ofset) renderer.AddText(&myfont,  config_menu.config_ask_open_dir_or_play_music_x + 120 , config_menu.config_ask_open_dir_or_play_music_y + 120 + (i*18) ,show_filename,0,1,0,1);
+          else renderer.AddText(&myfont,  config_menu.config_ask_open_dir_or_play_music_x + 120 , config_menu.config_ask_open_dir_or_play_music_y + 120 + (i*18) ,show_filename,1,1,1,1);
           i++;
         }
       }
@@ -2351,8 +2433,10 @@ void display() {
     // ******************************************************************************************************************
     if (film_oversigt.film_is_playing) {
       if (movieWindow) {
-        film_oversigt.show_vlc_frame(true);
+        // true = movieRenderer
+        film_oversigt.show_vlc_frame(true);           // new window
       } else {
+        // false = renderer                           // normal windows
         film_oversigt.show_vlc_frame(false);
       }
       if (aktiv_tv_oversigt.vis_tv_guide) {
@@ -2369,23 +2453,28 @@ void display() {
     // ******************************************************************************************************************
     if ((vis_stream_oversigt) && (do_zoom_stream_cover) && (stream_playnr>0)) {
       // renderer.AddTextureRect(0,_texturemusicplayer, config_menu.config_mediaplayer_infox,config_menu.config_mediaplayer_infoy, config_menu.config_mediaplayer_sizx, config_menu.config_mediaplayer_sizy,1,1,1,1);
-      renderer.AddTextureRect(0,_texturemovieinfobox, config_menu.config_movieplayer_infox,config_menu.config_movieplayer_infoy, config_menu.config_movieplayer_sizx, config_menu.config_movieplayer_sizy,1,1,1,1);
+      renderer.AddTextureRect(0,_texturemovieinfobox, config_menu.config_mediaplayer_infox,config_menu.config_mediaplayer_infoy, config_menu.config_mediaplayer_sizx, config_menu.config_mediaplayer_sizy,1,1,1,1);
       // play button
-      renderer.AddTextureRect(PLAYBUTTON,_texturemplay, 400+20     , 830, 120, 120,1,1,1,1);
+      if (menu_icon_over==8) renderer.AddTextureRect(PLAYBUTTON,_texturemplay,config_menu.config_streamplayer_play_button_posx,config_menu.config_streamplayer_play_button_posy, config_menu.config_streamplayer_play_button_sizx, config_menu.config_streamplayer_play_button_sizy,1,1,1,1);
+      else renderer.AddTextureRect(PLAYBUTTON,_texturemplay,config_menu.config_streamplayer_play_button_posx,config_menu.config_streamplayer_play_button_posy, config_menu.config_streamplayer_play_button_sizx, config_menu.config_streamplayer_play_button_sizy,0.85f,0.85f,0.85f,1);
       // stop button
-      renderer.AddTextureRect(STOPBUTTON,_texturemstop, 400+20+100 , 830, 120, 120,1,1,1,1);
-      renderer.AddText(&myfont,450,26*18,"Name ",1,1,1,1);
+      if (menu_icon_over==9) renderer.AddTextureRect(STOPBUTTON,_texturemstop, config_menu.config_streamplayer_stop_button_posx,config_menu.config_streamplayer_stop_button_posy, config_menu.config_streamplayer_stop_button_sizx, config_menu.config_streamplayer_stop_button_sizy,1,1,1,1);
+      else renderer.AddTextureRect(STOPBUTTON,_texturemstop, config_menu.config_streamplayer_stop_button_posx,config_menu.config_streamplayer_stop_button_posy, config_menu.config_streamplayer_stop_button_sizx, config_menu.config_streamplayer_stop_button_sizy,0.85f,0.85f,0.85f,1);
+      renderer.AddText(&myfont,config_menu.config_streamplayer_name_text_x,config_menu.config_streamplayer_name_text_y,"Name ",1,1,1,1);
       std::string tmptext;
       // show name
       tmptext=streamoversigt.get_stream_name(stream_playnr);
-      renderer.AddText(&myfont,450+120,26*18,tmptext,1,1,1,1);
+      
+      // renderer.AddText(&myfont,config_menu.config_streamplayer_name_text_x + 120,config_menu.config_streamplayer_name_text_y,tmptext,1,1,1,1);
+      drawLinesOfTextfont(&myfont,tmptext, config_menu.config_streamplayer_name_text_x + 120,config_menu.config_streamplayer_name_text_y, 18, 50, 2, 2, false);
+
       // show desc
-      renderer.AddText(&myfont,450,26*19,"Desc ",1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_streamplayer_desc_text_x,config_menu.config_streamplayer_desc_text_y,"Desc ",1,1,1,1);
       tmptext=streamoversigt.FeedCatalog[stream_playnr].feed_desc;
-      renderer.AddText(&myfont,450+120,26*19,tmptext,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_streamplayer_desc_text_x + 120,config_menu.config_streamplayer_desc_text_y,tmptext,1,1,1,1);
       // show texture
       if (streamoversigt.FeedCatalog[stream_playnr].textureId) {
-        renderer.AddTextureRect(0,streamoversigt.FeedCatalog[stream_playnr].textureId, config_menu.config_movieplayer_infox+540,config_menu.config_movieplayer_infoy+300, 220, 220,1,1,1,1);
+        renderer.AddTextureRect(0,streamoversigt.FeedCatalog[stream_playnr].textureId, config_menu.config_streamplayer_coverx,config_menu.config_streamplayer_covery, config_menu.config_streamplayer_cover_sizx,config_menu.config_streamplayer_cover_sizy ,1,1,1,1);
       }
       // show status
       int playstatsus=streamoversigt.get_play_status();
@@ -2407,8 +2496,8 @@ void display() {
                 txtplaystatus="Other error";
                 break;
       }
-      renderer.AddText(&myfont,450,26*20,"Status",1,1,1,1);
-      renderer.AddText(&myfont,450+120,26*20,txtplaystatus,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_streamplayer_status_text_x,config_menu.config_streamplayer_status_text_y,"Status",1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_streamplayer_status_text_x + 120,config_menu.config_streamplayer_status_text_y,txtplaystatus,1,1,1,1);
       // if status playing
       if (playstatsus==3) {
         long length_in_ms;
@@ -2437,9 +2526,9 @@ void display() {
           play_inmin=(play_intotalsec % 3600) / 60;
           play_insec=(play_intotalsec % 60);
         }
-        renderer.AddText(&myfont,450,26*21,"Playlength",1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_streamplayer_playtime_text_x,config_menu.config_streamplayer_playtime_text_y,"Playlength",1,1,1,1);
         std::string play_intime=fmt::format("{:02}:{:02}:{:02}/{:02}:{:02}:{:02}",play_inhour,play_inmin,play_insec,inhour,inmin,insec);
-        renderer.AddText(&myfont,450+120,26*21,play_intime,1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_streamplayer_playtime_text_x + 120,config_menu.config_streamplayer_playtime_text_y,play_intime,1,1,1,1);
       }
     }
   }
@@ -2478,15 +2567,17 @@ void display() {
     float strlength;
     do_zoom_film_aktiv_nr=fknapnr-1;
     // draw window
-    renderer.AddTextureRect(0,_texturemovieinfobox, config_menu.config_movieplayer_infox,config_menu.config_movieplayer_infoy, config_menu.config_movieplayer_sizx, config_menu.config_movieplayer_sizy,1,1,1,1);
+    renderer.AddTextureRect(30,_texturemovieinfobox, config_menu.config_movieplayer_infox,config_menu.config_movieplayer_infoy, config_menu.config_movieplayer_sizx, config_menu.config_movieplayer_sizy,1,1,1,1);
     // play button
-    renderer.AddTextureRect(PLAYBUTTON,_texturemplay, 400+20     , 830, 120, 120,1,1,1,1);
+    if (menu_icon_over==8) renderer.AddTextureRect(PLAYBUTTON,_texturemplay, config_menu.config_mediaplayer_play_button_posx , config_menu.config_mediaplayer_play_button_posy, config_menu.config_mediaplayer_play_button_sizx, config_menu.config_mediaplayer_play_button_sizy,1,1,1,1);
+    else renderer.AddTextureRect(PLAYBUTTON,_texturemplay,config_menu.config_mediaplayer_play_button_posx , config_menu.config_mediaplayer_play_button_posy, config_menu.config_mediaplayer_play_button_sizx, config_menu.config_mediaplayer_play_button_sizy,0.85f,0.85f,0.85f,1);
     // stop button
-    renderer.AddTextureRect(STOPBUTTON,_texturemstop, 400+20+100 , 830, 120, 120,1,1,1,1);
+    if (menu_icon_over==9) renderer.AddTextureRect(STOPBUTTON,_texturemstop, config_menu.config_mediaplayer_stop_button_posx , config_menu.config_mediaplayer_stop_button_posy, config_menu.config_mediaplayer_stop_button_sizx, config_menu.config_mediaplayer_stop_button_sizy,1,1,1,1);
+    else renderer.AddTextureRect(STOPBUTTON,_texturemstop, config_menu.config_mediaplayer_stop_button_posx , config_menu.config_mediaplayer_stop_button_posy, config_menu.config_mediaplayer_stop_button_sizx, config_menu.config_mediaplayer_stop_button_sizy,0.85f,0.85f,0.85f,1);
     // back button
-    renderer.AddTextureRect(10,_texturemlast,         400+20+200 , 830, 120, 120,1,1,1,1);
+    renderer.AddTextureRect(10,_texturemlast, config_menu.config_mediaplayer_bw_button_posx , config_menu.config_mediaplayer_bw_button_posy, config_menu.config_mediaplayer_bw_button_sizx, config_menu.config_mediaplayer_bw_button_sizy,1,1,1,1);
     // ff button
-    renderer.AddTextureRect(11,_texturemnext,         400+20+300 , 830, 120, 120,1,1,1,1);
+    renderer.AddTextureRect(11,_texturemnext, config_menu.config_mediaplayer_ff_button_posx , config_menu.config_mediaplayer_ff_button_posy, config_menu.config_mediaplayer_ff_button_sizx, config_menu.config_mediaplayer_ff_button_sizy,1,1,1,1);
     // cover
     if (film_oversigt.editmode==2) {
       renderer.AddTextureRect(31,_defaultdvdcover, 896 , 600, 220+40, 320,1,1,1,1);
@@ -2514,108 +2605,108 @@ void display() {
       }
     }
 
-    renderer.AddText(&myfont,450,26*18,movie_genre[configland],1,1,1,1);
+    renderer.AddText(&myfont,config_menu.config_mediaplayer_genre_text_x,config_menu.config_mediaplayer_genre_text_y,movie_genre[configland],1,1,1,1);
     if (film_oversigt.editmode==2) {
-      renderer.AddText(&myfont,450 + 120 ,26*18,film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].genre,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_genre_text_x + 120 ,config_menu.config_mediaplayer_genre_text_y,film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].genre,1,1,1,1);
       strlength=renderer.GetTextWidth(&myfont, film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].genre);
       if (do_show_film_edit_select_linie==0) showcoursornow(450 + 120 + strlength,25*18,0);
     } else {
-      renderer.AddText(&myfont,450 + 120 ,26*18,film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].genre,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_genre_text_x + 120 ,config_menu.config_mediaplayer_genre_text_y,film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].genre,1,1,1,1);
     }
 
 
-    renderer.AddText(&myfont,450,27*18,"Title",1,1,1,1);
+    renderer.AddText(&myfont,config_menu.config_mediaplayer_title_text_x,config_menu.config_mediaplayer_title_text_y,"Title",1,1,1,1);
     if (film_oversigt.editmode==2) {
-      renderer.AddText(&myfont,450 + 120 ,27*18,film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getfilmtitle(),1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_title_text_x + 120 ,config_menu.config_mediaplayer_title_text_y,film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getfilmtitle(),1,1,1,1);
       strlength=renderer.GetTextWidth(&myfont, film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getfilmtitle());
       if (do_show_film_edit_select_linie==1) showcoursornow(450 + 120 + strlength,26*18,0);
     } else {
-      renderer.AddText(&myfont,450 + 120 ,27*18,film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getfilmtitle(),1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_title_text_x + 120 ,config_menu.config_mediaplayer_title_text_y,film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getfilmtitle(),1,1,1,1);
     }
 
-    renderer.AddText(&myfont,450,28*18,"Length",1,1,1,1);
+    renderer.AddText(&myfont,config_menu.config_mediaplayer_length_text_x,config_menu.config_mediaplayer_length_text_y,"Length",1,1,1,1);
     if (film_oversigt.editmode==2) {
       temptxt2 = fmt::format("{}",(int ) (film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getfilmlength()));
-      renderer.AddText(&myfont,450 + 120 ,28*18,temptxt2,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_length_text_x + 120 ,config_menu.config_mediaplayer_length_text_y,temptxt2,1,1,1,1);
       strlength=renderer.GetTextWidth(&myfont, temptxt2);
       if (do_show_film_edit_select_linie==2) showcoursornow(450 + 120 + strlength,27*18,0);
     } else {
       temptxt2 = fmt::format("{}",(int ) (film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getfilmlength()));
-      renderer.AddText(&myfont,450 + 120 ,28*18,temptxt2,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_length_text_x + 120 ,config_menu.config_mediaplayer_length_text_y,temptxt2,1,1,1,1);
     }
 
-    renderer.AddText(&myfont,450,29*18,"Year",1,1,1,1);
+    renderer.AddText(&myfont,config_menu.config_mediaplayer_year_text_x,config_menu.config_mediaplayer_year_text_y,"Year",1,1,1,1);
     if (film_oversigt.editmode==2) {
       temptxt2 = fmt::format("{}",(int ) (film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getfilmaar()));
-      renderer.AddText(&myfont,450 + 120 ,29*18,temptxt2,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_year_text_x + 120 ,config_menu.config_mediaplayer_year_text_y,temptxt2,1,1,1,1);
       strlength=renderer.GetTextWidth(&myfont, temptxt2);
-      if (do_show_film_edit_select_linie==3) showcoursornow(450 + 120 + strlength,28*18,0);
+      if (do_show_film_edit_select_linie==3) showcoursornow(config_menu.config_mediaplayer_year_text_x + 120 + strlength,config_menu.config_mediaplayer_year_text_y,0);
     } else {
       if (film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getfilmaar()) sprintf(temptxt,"%d ",film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getfilmaar());
         else strcpy(temptxt,"NONE");
-      renderer.AddText(&myfont,450 + 120 ,29*18,temptxt,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_year_text_x + 120 ,config_menu.config_mediaplayer_year_text_y,temptxt,1,1,1,1);
     }
 
-    renderer.AddText(&myfont,450,30*18,"Rating",1,1,1,1);
+    renderer.AddText(&myfont,config_menu.config_mediaplayer_rating_text_x,config_menu.config_mediaplayer_rating_text_y,"Rating",1,1,1,1);
     if (film_oversigt.editmode==2) {
       if (film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getfilmrating()) sprintf(temptxt,"%d ",film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getfilmrating());
         else strcpy(temptxt,"NONE");
-      renderer.AddText(&myfont,450 + 120 ,30*18,temptxt,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_rating_text_x + 120 ,config_menu.config_mediaplayer_rating_text_y,temptxt,1,1,1,1);
       strlength=strlen(temptxt);
-      if (do_show_film_edit_select_linie==4) showcoursornow(450 + 120 + strlength,29*18,0);
+      if (do_show_film_edit_select_linie==4) showcoursornow(config_menu.config_mediaplayer_rating_text_x + 120 + strlength,config_menu.config_mediaplayer_rating_text_y,0);
     } else {
       if (film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getfilmrating()) sprintf(temptxt,"%d ",film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getfilmrating());
         else strcpy(temptxt,"NONE");
-      renderer.AddText(&myfont,450 + 120 ,30*18,temptxt,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_rating_text_x + 120 ,config_menu.config_mediaplayer_rating_text_y,temptxt,1,1,1,1);
     }
 
-    renderer.AddText(&myfont,450,31*18,"Format",1,1,1,1);
+    renderer.AddText(&myfont,config_menu.config_mediaplayer_format_text_x,config_menu.config_mediaplayer_format_text_y,"Format",1,1,1,1);
     if (film_oversigt.editmode==2) {
-      renderer.AddText(&myfont,450 + 120 ,31*18,film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getFormat(),1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_format_text_x + 120 ,config_menu.config_mediaplayer_format_text_y,film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getFormat(),1,1,1,1);
       strlength=renderer.GetTextWidth(&myfont, film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getFormat());
       if (do_show_film_edit_select_linie==5) showcoursornow(450 + 120 + strlength,30*18,0);
     } else {
-      renderer.AddText(&myfont,450 + 120 ,31*18,film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getFormat(),1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_format_text_x + 120 ,config_menu.config_mediaplayer_format_text_y,film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getFormat(),1,1,1,1);
     }
 
 
-    renderer.AddText(&myfont,450,32*18,"W/H",1,1,1,1);
+    renderer.AddText(&myfont,config_menu.config_mediaplayer_wh_text_x,config_menu.config_mediaplayer_wh_text_y,"W/H",1,1,1,1);
     if (film_oversigt.editmode==2) {
       temptxt2 = fmt::format("{}/{}",film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getWidth(),film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getHigh());
-      renderer.AddText(&myfont,450 + 120 ,32*18,temptxt2,1,1,1,1);
-      if (do_show_film_edit_select_linie==6) showcoursornow(450 + 120 + strlength,31*18,0);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_wh_text_x + 120 ,config_menu.config_mediaplayer_wh_text_y,temptxt2,1,1,1,1);
+      if (do_show_film_edit_select_linie==6) showcoursornow(config_menu.config_mediaplayer_wh_text_x + 120 + strlength,config_menu.config_mediaplayer_wh_text_y,0);
     } else {
       temptxt2 = fmt::format("{}/{}",film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getWidth(),film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getHigh());
-      renderer.AddText(&myfont,450 + 120 ,32*18,temptxt2,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_wh_text_x + 120 ,config_menu.config_mediaplayer_wh_text_y,temptxt2,1,1,1,1);
     }
 
-    renderer.AddText(&myfont,450,33*18,"Size",1,1,1,1);
+    renderer.AddText(&myfont,config_menu.config_mediaplayer_size_text_x,config_menu.config_mediaplayer_size_text_y,"Size",1,1,1,1);
     if (film_oversigt.editmode==2) {
       if ((film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getSize()/1024/1024/1024)>1) 
         temptxt2 = fmt::format("{} Gb",(int ) (film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getSize()/1024/1024/1024));
       else
         temptxt2 = fmt::format("{} Mb",(int ) (film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getSize()/1024/1024));
-      renderer.AddText(&myfont,450 + 120 ,33*18,temptxt2,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_size_text_x + 120 ,config_menu.config_mediaplayer_size_text_y,temptxt2,1,1,1,1);
       strlength=renderer.GetTextWidth(&myfont, temptxt2);
-      if (do_show_film_edit_select_linie==7) showcoursornow(450 + 120 + strlength,32*18,0);
+      if (do_show_film_edit_select_linie==7) showcoursornow(config_menu.config_mediaplayer_size_text_x + 120 + strlength,config_menu.config_mediaplayer_size_text_y,0);
     } else {
       if ((film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getSize()/1024/1024/1024)>1) 
         temptxt2 = fmt::format("{} Gb",(int ) (film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getSize()/1024/1024/1024));
       else
         temptxt2 = fmt::format("{} Mb",(int ) (film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].getSize()/1024/1024));
-      renderer.AddText(&myfont,450 + 120 ,33*18,temptxt2,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_mediaplayer_size_text_x + 120 ,config_menu.config_mediaplayer_size_text_y,temptxt2,1,1,1,1);
     }
 
-    renderer.AddText(&myfont,450,34*18,"IMDB",1,1,1,1);
+    renderer.AddText(&myfont,config_menu.config_mediaplayer_imdb_text_x,config_menu.config_mediaplayer_imdb_text_y,"IMDB",1,1,1,1);
     if (film_oversigt.editmode==2) {
       strlength=0;
-      if (do_show_film_edit_select_linie==8) showcoursornow(450 + 120 + strlength,33*18,0);
+      if (do_show_film_edit_select_linie==8) showcoursornow(config_menu.config_mediaplayer_imdb_text_x + 120 + strlength,config_menu.config_mediaplayer_imdb_text_y,0);
     } else {
 
     }
-    renderer.AddText(&myfont,450,35*18,"Cast",1,1,1,1);
-    renderer.AddText(&myfont,450 + 120 ,35*18,film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].cast[0],1,1,1,1);
-    renderer.AddText(&myfont2,450,38*18,"Description",1,1,1,1);
+    renderer.AddText(&myfont,config_menu.config_mediaplayer_cast_text_x,config_menu.config_mediaplayer_cast_text_y,"Cast",1,1,1,1);
+    renderer.AddText(&myfont,config_menu.config_mediaplayer_cast_text_x + 120 ,config_menu.config_mediaplayer_cast_text_y,film_oversigt.filmoversigt[do_zoom_film_aktiv_nr].cast[0],1,1,1,1);
+    renderer.AddText(&myfont2,config_menu.config_mediaplayer_desc_text_x,config_menu.config_mediaplayer_desc_text_y,"Description",1,1,1,1);
 
     if (film_oversigt.editmode==0) {
         renderer.AddText(&myfont,950, 580,"CTRL-E for edit mode.",1,1,1,1);
@@ -2700,6 +2791,9 @@ void display() {
     
     if (configdualscreen=="yes") {
       ShowMovieWindow();
+    } else {
+      ShowMovieWindow();
+    // ShowMainWindow();
     }
     
     movie_play_status=film_oversigt.playmovie(fknapnr-1);
@@ -2719,13 +2813,17 @@ void display() {
   if (movie_play_status==-1) {
     status_time_out = time(nullptr);
     if (status_time_out_last==0) {
-      status_time_out_last=status_time_out+3;
+      status_time_out_last=status_time_out+3; // 3 seconds timeout
     }
-    printf("time %d \n",status_time_out);
-    if ((status_time_out_last>0) && (status_time_out_last>status_time_out)) {
-      show_play_status_info=true;
-    } else {
-      show_play_status_info=false;
+    printf("time %ld  wait time %ld\n", status_time_out,status_time_out_last);
+    if (film_oversigt.libvlc_player_play()) {
+      if ((status_time_out_last>0) && (status_time_out_last>status_time_out)) {
+        show_play_status_info=true;
+      } else {
+        show_play_status_info=false;
+        // movie_play_status=0;
+        // status_time_out_last=0;
+      }
     }
     if (show_play_status_info) {
       printf("Error start play movie \n");
@@ -2783,59 +2881,92 @@ void display() {
   //
   // ** show music/radio play status window **
   //
-  // show player info for all music types (fmod files)
+  // show player info for all played music types (fmod files)
   //
   // ******************************************************************************************************************
   if ((visur==false) && ((do_zoom_tidal_cover) || (do_zoom_spotify_cover) || (do_zoom_music_cover) || (do_zoom_radio_cover))) {
     if (snd) {
-      // background
-      if (do_zoom_tidal_cover) {
-        renderer.AddTextureRect(0,_texturetidalplayer, config_menu.config_tidalplayer_infox, config_menu.config_tidalplayer_infoy, config_menu.config_tidalplayer_sizx, config_menu.config_tidalplayer_sizy,1,1,1,1);
-      } else if (do_zoom_spotify_cover) {
-        renderer.AddTextureRect(0,_texturetidalplayer, config_menu.config_radioplayer_infox, config_menu.config_radioplayer_infoy, config_menu.config_radioplayer_sizx, config_menu.config_radioplayer_sizy,1,1,1,1);
-      } else if (do_zoom_radio_cover) {
-        renderer.AddTextureRect(0,_texturetidalplayer, config_menu.config_radioplayer_infox, config_menu.config_radioplayer_infoy, config_menu.config_radioplayer_sizx, config_menu.config_radioplayer_sizy,1,1,1,1);
-      } else if (do_zoom_music_cover) {
-        renderer.AddTextureRect(0,_texturetidalplayer, config_menu.config_radioplayer_infox, config_menu.config_radioplayer_infoy, config_menu.config_radioplayer_sizx, config_menu.config_radioplayer_sizy,1,1,1,1);
-      } else {
-        renderer.AddTextureRect(0,_texturetidalplayer, config_menu.config_radioplayer_infox, config_menu.config_radioplayer_infoy, config_menu.config_radioplayer_sizx, config_menu.config_radioplayer_sizy,1,1,1,1);
+      // draw background + buttons
+      if (do_zoom_tidal_cover || do_zoom_spotify_cover || do_zoom_radio_cover || do_zoom_music_cover) {
+        if (radiooversigt.playing) {
+          // background
+          renderer.AddTextureRect(30,_texturetidalplayer, config_menu.config_radioplayer_infox, config_menu.config_radioplayer_infoy, config_menu.config_radioplayer_sizx, config_menu.config_radioplayer_sizy,1,1,1,1);
+
+          // play button + stop button
+          if (menu_icon_over==8) renderer.AddTextureRect(8,_texturemplay, config_menu.config_radioplayer_infox+config_menu.config_radioplayer_play_button_posx,config_menu.config_radioplayer_play_button_posy, config_menu.config_radioplayer_play_button_sizx, config_menu.config_radioplayer_play_button_sizy,1,1,1,1);
+          else renderer.AddTextureRect(8,_texturemplay, config_menu.config_radioplayer_infox+config_menu.config_radioplayer_play_button_posx,config_menu.config_radioplayer_play_button_posy, config_menu.config_radioplayer_play_button_sizx, config_menu.config_radioplayer_play_button_sizy,0.85f,0.85f,0.85f,1);
+          if (menu_icon_over==9) renderer.AddTextureRect(9,_texturemstop, config_menu.config_radioplayer_infox+config_menu.config_radioplayer_stop_button_posx,config_menu.config_radioplayer_stop_button_posy, config_menu.config_radioplayer_stop_button_sizx, config_menu.config_radioplayer_stop_button_sizy,1,1,1,1);
+          else renderer.AddTextureRect(9,_texturemstop, config_menu.config_radioplayer_infox+config_menu.config_radioplayer_stop_button_posx,config_menu.config_radioplayer_stop_button_posy, config_menu.config_radioplayer_stop_button_sizx, config_menu.config_radioplayer_stop_button_sizy,0.85f,0.85f,0.85f,1);
+
+          // Playing radio cover
+          GLuint radiotexture_2;
+          radiotexture_2=radiooversigt.get_texture(radiooversigt.playingstationnr-1);
+          if (radiotexture_2) {
+            renderer.AddTextureRect(0,radiotexture_2, config_menu.config_radioplayer_coverx,config_menu.config_radioplayer_covery,config_menu.config_radioplayer_cover_sizx, config_menu.config_radioplayer_cover_sizy-2, 1,1,1,1);
+          }
+        } else if (musicoversigt.play()==true) {
+          // background
+          renderer.AddTextureRect(30,_texturetidalplayer, config_menu.config_musicplayer_infox, config_menu.config_musicplayer_infoy, config_menu.config_musicplayer_sizx, config_menu.config_musicplayer_sizy,1,1,1,1);
+
+          // play button + stop + fw + back button
+          if (menu_icon_over==8) renderer.AddTextureRect(8,_texturemplay, config_menu.config_musicplayer_infox+config_menu.config_musicplayer_play_button_posx,config_menu.config_musicplayer_play_button_posy, config_menu.config_musicplayer_play_button_sizx, config_menu.config_musicplayer_play_button_sizy,1,1,1,1);
+          else renderer.AddTextureRect(8,_texturemplay, config_menu.config_musicplayer_infox+config_menu.config_musicplayer_play_button_posx,config_menu.config_musicplayer_play_button_posy, config_menu.config_musicplayer_play_button_sizx, config_menu.config_musicplayer_play_button_sizy,0.85f,0.85f,0.85f,1);
+          if (menu_icon_over==9) renderer.AddTextureRect(9,_texturemstop, config_menu.config_musicplayer_infox+config_menu.config_musicplayer_stop_button_posx,config_menu.config_musicplayer_stop_button_posy, config_menu.config_musicplayer_stop_button_sizx, config_menu.config_musicplayer_stop_button_sizy,1,1,1,1);
+          else renderer.AddTextureRect(9,_texturemstop, config_menu.config_musicplayer_infox+config_menu.config_musicplayer_stop_button_posx,config_menu.config_musicplayer_stop_button_posy, config_menu.config_musicplayer_stop_button_sizx, config_menu.config_musicplayer_stop_button_sizy,0.85f,0.85f,0.85f,1);
+          if (menu_icon_over==10) renderer.AddTextureRect(10,_texturemlast, config_menu.config_musicplayer_infox+config_menu.config_musicplayer_ff_button_posx,config_menu.config_musicplayer_ff_button_posy, config_menu.config_musicplayer_ff_button_sizx, config_menu.config_musicplayer_ff_button_sizy,1,1,1,1);
+          else renderer.AddTextureRect(10,_texturemlast, config_menu.config_musicplayer_infox+config_menu.config_musicplayer_ff_button_posx,config_menu.config_musicplayer_ff_button_posy, config_menu.config_musicplayer_ff_button_sizx, config_menu.config_musicplayer_ff_button_sizy,0.85f,0.85f,0.85f,1);
+          if (menu_icon_over==11) renderer.AddTextureRect(11,_texturemnext, config_menu.config_musicplayer_infox+config_menu.config_musicplayer_bw_button_posx,config_menu.config_musicplayer_bw_button_posy, config_menu.config_musicplayer_bw_button_sizx, config_menu.config_musicplayer_bw_button_sizy,1,1,1,1);
+          else renderer.AddTextureRect(11,_texturemnext, config_menu.config_musicplayer_infox+config_menu.config_musicplayer_bw_button_posx,config_menu.config_musicplayer_bw_button_posy, config_menu.config_musicplayer_bw_button_sizx, config_menu.config_musicplayer_bw_button_sizy,0.85f,0.85f,0.85f,1);
+          // music icon
+          GLuint tmptexture=aktiv_playlist.get_textureid(1);
+          if (tmptexture) renderer.AddTextureRect(0,tmptexture,config_menu.config_musicplayer_coverx, config_menu.config_musicplayer_covery,config_menu.config_musicplayer_cover_sizx,config_menu.config_musicplayer_cover_sizy,1,1,1,1);
+
+        } else if (tidal_oversigt.tidal_is_playing) {
+          // background
+          renderer.AddTextureRect(0,_texturetidalplayer, config_menu.config_musicplayer_infox, config_menu.config_musicplayer_infoy, config_menu.config_musicplayer_sizx, config_menu.config_musicplayer_sizy,1,1,1,1);
+          
+          if (menu_icon_over==8) renderer.AddTextureRect(8,_texturemplay, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_play_button_posx,config_menu.config_tidalplayer_play_button_posy, config_menu.config_tidalplayer_play_button_sizx, config_menu.config_tidalplayer_play_button_sizy,1,1,1,1);
+          else renderer.AddTextureRect(8,_texturemplay, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_play_button_posx,config_menu.config_tidalplayer_play_button_posy, config_menu.config_tidalplayer_play_button_sizx, config_menu.config_tidalplayer_play_button_sizy,0.85f,0.85f,0.85f,1);
+          if (menu_icon_over==9) renderer.AddTextureRect(9,_texturemstop, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_stop_button_posx,config_menu.config_tidalplayer_stop_button_posy, config_menu.config_tidalplayer_stop_button_sizx, config_menu.config_tidalplayer_stop_button_sizy,1,1,1,1);
+          else renderer.AddTextureRect(9,_texturemstop, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_stop_button_posx,config_menu.config_tidalplayer_stop_button_posy, config_menu.config_tidalplayer_stop_button_sizx, config_menu.config_tidalplayer_stop_button_sizy,0.85f,0.85f,0.85f,1);
+          if (menu_icon_over==10) renderer.AddTextureRect(10,_texturemlast, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_ff_button_posx,config_menu.config_tidalplayer_ff_button_posy, config_menu.config_tidalplayer_ff_button_sizx, config_menu.config_tidalplayer_ff_button_sizy,1,1,1,1);
+          else  renderer.AddTextureRect(10,_texturemlast, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_ff_button_posx,config_menu.config_tidalplayer_ff_button_posy, config_menu.config_tidalplayer_ff_button_sizx, config_menu.config_tidalplayer_ff_button_sizy,0.85f,0.85f,0.85f,1);
+          if (menu_icon_over==11) renderer.AddTextureRect(11,_texturemnext, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_bw_button_posx,config_menu.config_tidalplayer_bw_button_posy, config_menu.config_tidalplayer_bw_button_sizx, config_menu.config_tidalplayer_bw_button_sizy,1,1,1,1);
+          else renderer.AddTextureRect(11,_texturemnext, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_bw_button_posx,config_menu.config_tidalplayer_bw_button_posy, config_menu.config_tidalplayer_bw_button_sizx, config_menu.config_tidalplayer_bw_button_sizy,0.85f,0.85f,0.85f,1);
+          if (tidal_oversigt.aktiv_song_tidal_icon) {
+            renderer.AddTextureRect(0,tidal_oversigt.aktiv_song_tidal_icon, config_menu.config_tidalplayer_coverx,config_menu.config_tidalplayer_covery, config_menu.config_tidalplayer_cover_sizx, config_menu.config_tidalplayer_cover_sizy,1,1,1,1);
+          } else {
+            renderer.AddTextureRect(0,normal_icon, config_menu.config_tidalplayer_coverx,config_menu.config_tidalplayer_covery, config_menu.config_tidalplayer_cover_sizx, config_menu.config_tidalplayer_cover_sizy,1,1,1,1);
+          }
+        } else if (spotify_oversigt.do_we_play()) {
+          // background
+          renderer.AddTextureRect(0,_texturetidalplayer, config_menu.config_spotifyplayer_infox, config_menu.config_spotifyplayer_infoy, config_menu.config_spotifyplayer_sizx, config_menu.config_spotifyplayer_sizy,1,1,1,1);          
+
+          if (menu_icon_over==8) renderer.AddTextureRect(8,_texturemplay, config_menu.config_spotifyplayer_infox+config_menu.config_radioplayer_play_button_posx,config_menu.config_spotifyplayer_play_button_posy, config_menu.config_spotifyplayer_play_button_sizx, config_menu.config_spotifyplayer_play_button_sizy,1,1,1,1);
+          else renderer.AddTextureRect(8,_texturemplay, config_menu.config_spotifyplayer_infox+config_menu.config_radioplayer_play_button_posx,config_menu.config_spotifyplayer_play_button_posy, config_menu.config_spotifyplayer_play_button_sizx, config_menu.config_spotifyplayer_play_button_sizy,0.85f,0.85f,0.85f,1);
+          if (menu_icon_over==9) renderer.AddTextureRect(9,_texturemstop, config_menu.config_spotifyplayer_infox+config_menu.config_radioplayer_stop_button_posx,config_menu.config_spotifyplayer_stop_button_posy, config_menu.config_spotifyplayer_stop_button_sizx, config_menu.config_spotifyplayer_stop_button_sizy,1,1,1,1);
+          else renderer.AddTextureRect(9,_texturemstop, config_menu.config_spotifyplayer_infox+config_menu.config_radioplayer_stop_button_posx,config_menu.config_spotifyplayer_stop_button_posy, config_menu.config_spotifyplayer_stop_button_sizx, config_menu.config_spotifyplayer_stop_button_sizy,0.85f,0.85f,0.85f,1);
+          if (menu_icon_over==10) renderer.AddTextureRect(10,_texturemlast, config_menu.config_spotifyplayer_infox+config_menu.config_radioplayer_ff_button_posx,config_menu.config_spotifyplayer_ff_button_posy, config_menu.config_spotifyplayer_ff_button_sizx, config_menu.config_spotifyplayer_ff_button_sizy,1,1,1,1);
+          else renderer.AddTextureRect(10,_texturemlast, config_menu.config_spotifyplayer_infox+config_menu.config_radioplayer_ff_button_posx,config_menu.config_spotifyplayer_ff_button_posy, config_menu.config_spotifyplayer_ff_button_sizx, config_menu.config_spotifyplayer_ff_button_sizy,0.85f,0.85f,0.85f,1);
+          if (menu_icon_over==11) renderer.AddTextureRect(11,_texturemnext, config_menu.config_spotifyplayer_infox+config_menu.config_radioplayer_bw_button_posx,config_menu.config_spotifyplayer_bw_button_posy, config_menu.config_spotifyplayer_bw_button_sizx, config_menu.config_spotifyplayer_bw_button_sizy,1,1,1,1);
+          else renderer.AddTextureRect(11,_texturemnext, config_menu.config_spotifyplayer_infox+config_menu.config_radioplayer_bw_button_posx,config_menu.config_spotifyplayer_bw_button_posy, config_menu.config_spotifyplayer_bw_button_sizx, config_menu.config_spotifyplayer_bw_button_sizy,0.85f,0.85f,0.85f,1);
+        }
       }
-      // buttons
-      // play
-      if (do_zoom_tidal_cover) {
-        renderer.AddTextureRect(8,_texturemplay, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_play_button_posx,config_menu.config_tidalplayer_play_button_posy, config_menu.config_tidalplayer_play_button_sizx, config_menu.config_tidalplayer_play_button_sizy,1,1,1,1);
-        renderer.AddTextureRect(9,_texturemstop, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_stop_button_posx,config_menu.config_tidalplayer_stop_button_posy, config_menu.config_tidalplayer_stop_button_sizx, config_menu.config_tidalplayer_stop_button_sizy,1,1,1,1);
-        renderer.AddTextureRect(10,_texturemlast, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_ff_button_posx,config_menu.config_tidalplayer_ff_button_posy, config_menu.config_tidalplayer_ff_button_sizx, config_menu.config_tidalplayer_ff_button_sizy,1,1,1,1);               
-        renderer.AddTextureRect(11,_texturemnext, config_menu.config_tidalplayer_infox+config_menu.config_tidalplayer_bw_button_posx,config_menu.config_tidalplayer_bw_button_posy, config_menu.config_tidalplayer_bw_button_sizx, config_menu.config_tidalplayer_bw_button_sizy,1,1,1,1);
-      } else if (do_zoom_radio_cover) {
-        // play button + stop button
-        renderer.AddTextureRect(8,_texturemplay, config_menu.config_radioplayer_infox+config_menu.config_radioplayer_play_button_posx,config_menu.config_radioplayer_play_button_posy, config_menu.config_radioplayer_play_button_sizx, config_menu.config_radioplayer_play_button_sizy,1,1,1,1);
-        renderer.AddTextureRect(9,_texturemstop, config_menu.config_radioplayer_infox+config_menu.config_radioplayer_stop_button_posx,config_menu.config_radioplayer_stop_button_posy, config_menu.config_radioplayer_stop_button_sizx, config_menu.config_radioplayer_stop_button_sizy,1,1,1,1);
-      } else if (do_zoom_music_cover) {
-        // play button + stop + fw + back button
-        renderer.AddTextureRect(8,_texturemplay, config_menu.config_musicplayer_infox+config_menu.config_musicplayer_play_button_posx,config_menu.config_musicplayer_play_button_posy, config_menu.config_musicplayer_play_button_sizx, config_menu.config_musicplayer_play_button_sizy,1,1,1,1);
-        renderer.AddTextureRect(9,_texturemstop, config_menu.config_musicplayer_infox+config_menu.config_musicplayer_stop_button_posx,config_menu.config_musicplayer_stop_button_posy, config_menu.config_musicplayer_stop_button_sizx, config_menu.config_musicplayer_stop_button_sizy,1,1,1,1);
-        renderer.AddTextureRect(10,_texturemlast, config_menu.config_musicplayer_infox+config_menu.config_musicplayer_ff_button_posx,config_menu.config_musicplayer_ff_button_posy, config_menu.config_musicplayer_ff_button_sizx, config_menu.config_musicplayer_ff_button_sizy,1,1,1,1);        
-        renderer.AddTextureRect(11,_texturemnext, config_menu.config_musicplayer_infox+config_menu.config_musicplayer_bw_button_posx,config_menu.config_musicplayer_bw_button_posy, config_menu.config_musicplayer_bw_button_sizx, config_menu.config_musicplayer_bw_button_sizy,1,1,1,1);
-        // music icon
-        GLuint tmptexture=aktiv_playlist.get_textureid(1);
-        renderer.AddTextureRect(0,tmptexture,config_menu.config_musicplayer_infox+346, config_menu.config_musicplayer_infoy+57,168,120,1,1,1,1);
-      } else if (do_zoom_spotify_cover) {
-        renderer.AddTextureRect(8,_texturemplay, config_menu.config_spotifyplayer_infox+config_menu.config_radioplayer_play_button_posx,config_menu.config_spotifyplayer_play_button_posy, config_menu.config_spotifyplayer_play_button_sizx, config_menu.config_spotifyplayer_play_button_sizy,1,1,1,1);
-        renderer.AddTextureRect(9,_texturemstop, config_menu.config_spotifyplayer_infox+config_menu.config_radioplayer_stop_button_posx,config_menu.config_spotifyplayer_stop_button_posy, config_menu.config_spotifyplayer_stop_button_sizx, config_menu.config_spotifyplayer_stop_button_sizy,1,1,1,1);
-        renderer.AddTextureRect(10,_texturemlast, config_menu.config_spotifyplayer_infox+config_menu.config_radioplayer_ff_button_posx,config_menu.config_spotifyplayer_ff_button_posy, config_menu.config_spotifyplayer_ff_button_sizx, config_menu.config_spotifyplayer_ff_button_sizy,1,1,1,1);               
-        renderer.AddTextureRect(11,_texturemnext, config_menu.config_spotifyplayer_infox+config_menu.config_radioplayer_bw_button_posx,config_menu.config_spotifyplayer_bw_button_posy, config_menu.config_spotifyplayer_bw_button_sizx, config_menu.config_spotifyplayer_bw_button_sizy,1,1,1,1);
-      }
+
     }
     // show radio info
     if (radiooversigt.playing) {
       std::string temptxt;
-      if (vis_tidal_oversigt && radiooversigt.playing) radiooversigt.playing=false;
+      // if (vis_tidal_oversigt && radiooversigt.playing) radiooversigt.playing=false;
       if ((radiooversigt.playingstationnr>0) && (radiooversigt.playing)) {
-        renderer.AddText(&myfont,config_menu.config_radioplayer_infox+20, config_menu.config_radioplayer_infoy+(4*18) ,"Station ",1,1,1,1);
-        temptxt=radiooversigt.get_station_name(radiooversigt.playingstationnr);
-        renderer.AddText(&myfont,config_menu.config_radioplayer_infox+120, config_menu.config_radioplayer_infoy+(4*18) ,temptxt,1,1,1,1);
-        renderer.AddText(&myfont,config_menu.config_radioplayer_infox+20, config_menu.config_radioplayer_infoy+(5*18) ,"Song Name ",1,1,1,1);
+        // renderer.AddText(&myfont,config_menu.config_radioplayer_infox+20, config_menu.config_radioplayer_infoy+(4*18) ,"Station ",1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_radioplayer_artist_text_x, config_menu.config_radioplayer_artist_text_y ,"Station ",1,1,1,1);
+
+        temptxt=radiooversigt.get_station_name(radiooversigt.playingstationnr-1);
+        renderer.AddText(&myfont,config_menu.config_radioplayer_artist_text_x+100, config_menu.config_radioplayer_artist_text_y ,temptxt,1,1,1,1);
+
+        // renderer.AddText(&myfont,config_menu.config_radioplayer_infox+20, config_menu.config_radioplayer_infoy+(5*18) ,"Song Name ",1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_radioplayer_song_name_text_x, config_menu.config_radioplayer_song_name_text_y ,"Song Name ",1,1,1,1);
         if ((channel) && (sound) && (snd)) {
           result = sound->getNumTags(&numtags, &numtagsupdated); 
           if (numtags) {
@@ -2863,23 +2994,20 @@ void display() {
             }
           }
         }
-        renderer.AddText(&myfont,config_menu.config_radioplayer_infox+120, config_menu.config_radioplayer_infoy+(5*18) ,aktivsongname,1,1,1,1);
-        renderer.AddText(&myfont,config_menu.config_radioplayer_infox+20, config_menu.config_radioplayer_infoy+(6*18) ,"Artist ",1,1,1,1);
-        renderer.AddText(&myfont,config_menu.config_radioplayer_infox+120, config_menu.config_radioplayer_infoy+(6*18) ,aktivartistname,1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_radioplayer_song_name_text_x+100, config_menu.config_radioplayer_song_name_text_y ,aktivsongname,1,1,1,1);
         
-        renderer.AddText(&myfont,config_menu.config_radioplayer_infox+20, config_menu.config_radioplayer_infoy+(8*18) ,"Bit rate ",1,1,1,1);
-        int bbs=radiooversigt.get_kbps(radiooversigt.playingstationnr);
-        std::string showbb=fmt::format("{} Kps.",bbs);
-        renderer.AddText(&myfont,config_menu.config_radioplayer_infox+120, config_menu.config_radioplayer_infoy+(8*18) ,showbb,1,1,1,1);
+        // renderer.AddText(&myfont,config_menu.config_radioplayer_infox+20, config_menu.config_radioplayer_infoy+(6*18) ,"Artist ",1,1,1,1);
+        // +40 temp error fix for text position
+        renderer.AddText(&myfont,config_menu.config_radioplayer_artist_text_x, config_menu.config_radioplayer_artist_text_y+40,"Artist ",1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_radioplayer_artist_text_x+100, config_menu.config_radioplayer_artist_text_y+40 ,aktivartistname,1,1,1,1);
+        
+        // renderer.AddText(&myfont,config_menu.config_radioplayer_infox+20, config_menu.config_radioplayer_infoy+(8*18) ,"Bit rate ",1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_radioplayer_song_bitrate_text_x, config_menu.config_radioplayer_song_bitrate_text_y ,"Bit rate ",1,1,1,1);
 
-        // Radio cover
-        GLuint radiotexture_2;
-        radiotexture_2=radiooversigt.get_texture(radiooversigt.playingstationnr-1);
-        if (radiotexture_2) {
-          renderer.AddTextureRect(0,radiotexture_2, config_menu.config_radioplayer_infox+346,config_menu.config_radioplayer_play_button_posy-114, 168, 120,1,1,1,1);
-        } else {
-          renderer.AddTextureRect(0,normal_icon, config_menu.config_radioplayer_infox+346,config_menu.config_radioplayer_play_button_posy-114, 168, 120,1,1,1,1);
-        }
+        int bbs=radiooversigt.get_kbps(radiooversigt.playingstationnr-1);
+        std::string showbb=fmt::format("{} Kps.",bbs);
+        renderer.AddText(&myfont,config_menu.config_radioplayer_song_bitrate_text_x+100, config_menu.config_radioplayer_song_bitrate_text_y ,showbb,1,1,1,1);
+        
         result=channel->getPosition(&ms, FMOD_TIMEUNIT_MS);		// get fmod audio info
         if ((result == FMOD_OK) && (ms>0)) {
           result=sound->getLength(&lenbytes,FMOD_TIMEUNIT_RAWBYTES);
@@ -2891,8 +3019,8 @@ void display() {
             radio_playtime_min=radio_playtime_min-(radio_playtime_hour*60);
             if (radio_playtime>0) {
               temptxt=fmt::format("{:02}:{:02}:{:02} ",radio_playtime_hour,radio_playtime_min,radio_playtime_sec);
-              renderer.AddText(&myfont,config_menu.config_radioplayer_infox+20, config_menu.config_radioplayer_infoy+(9*18) ,"Play time ",1,1,1,1);
-              renderer.AddText(&myfont,config_menu.config_radioplayer_infox+120, config_menu.config_radioplayer_infoy+(9*18) ,temptxt,1,1,1,1);
+              renderer.AddText(&myfont,config_menu.config_radioplayer_song_time_text_x, config_menu.config_radioplayer_song_time_text_y ,"Play time ",1,1,1,1);
+              renderer.AddText(&myfont,config_menu.config_radioplayer_song_time_text_x+100, config_menu.config_radioplayer_song_time_text_y ,temptxt,1,1,1,1);
             }
           }
         }
@@ -2902,21 +3030,26 @@ void display() {
     // Tidal show play stuf
     if (do_zoom_tidal_cover) {
       if (tidal_oversigt.antal_in_playlist()>0) {
-        renderer.AddText(&myfont,config_menu.config_tidalplayer_infox+20, config_menu.config_tidalplayer_infoy+(4*18) ,"Artist",1,1,1,1);
-        if (tidal_oversigt.get_tidal_artistname(tidalknapnr)) renderer.AddText(&myfont,config_menu.config_tidalplayer_infox+120, config_menu.config_tidalplayer_infoy+(4*18) ,tidal_oversigt.get_tidal_artistname(tidalknapnr),1,1,1,1);
+        // renderer.AddText(&myfont,config_menu.config_tidalplayer_infox+20, config_menu.config_tidalplayer_infoy+(4*18) ,"Artist",1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_tidalplayer_artist_text_x, config_menu.config_tidalplayer_artist_text_y ,"Artist",1,1,1,1);
+        if (tidal_oversigt.get_tidal_artistname(tidalknapnr)) renderer.AddText(&myfont,config_menu.config_tidalplayer_artist_text_x+100, config_menu.config_tidalplayer_artist_text_y ,tidal_oversigt.get_tidal_artistname(tidalknapnr),1,1,1,1);
 
-        renderer.AddText(&myfont,config_menu.config_tidalplayer_infox+20, config_menu.config_tidalplayer_infoy+(5*18) ,"Songname",1,1,1,1);
-        if (tidal_oversigt.tidal_aktiv_song_name()) renderer.AddText(&myfont,config_menu.config_tidalplayer_infox+120, config_menu.config_tidalplayer_infoy+(5*18) ,tidal_oversigt.tidal_aktiv_song_name(),1,1,1,1);
+        // renderer.AddText(&myfont,config_menu.config_tidalplayer_infox+20, config_menu.config_tidalplayer_infoy+(5*18) ,"Songname",1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_tidalplayer_song_name_text_x, config_menu.config_tidalplayer_song_name_text_y ,"Songname",1,1,1,1);
+        if (tidal_oversigt.tidal_aktiv_song_name()) renderer.AddText(&myfont,config_menu.config_tidalplayer_song_name_text_x+100, config_menu.config_tidalplayer_song_name_text_y ,tidal_oversigt.tidal_aktiv_song_name(),1,1,1,1);
 
         sprintf(temptxt,"%d/%d",tidal_oversigt.get_aktiv_played_song()+1,tidal_oversigt.total_aktiv_songs()+1);
-        renderer.AddText(&myfont,config_menu.config_tidalplayer_infox+20, config_menu.config_tidalplayer_infoy+(6*18) ,"song ",1,1,1,1);
-        renderer.AddText(&myfont,config_menu.config_tidalplayer_infox+120, config_menu.config_tidalplayer_infoy+(6*18) ,temptxt,1,1,1,1);
+        // renderer.AddText(&myfont,config_menu.config_tidalplayer_infox+20, config_menu.config_tidalplayer_infoy+(6*18) ,"song ",1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_tidalplayer_songs_antal_text_x, config_menu.config_tidalplayer_songs_antal_text_y ,"song ",1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_tidalplayer_songs_antal_text_x+100, config_menu.config_tidalplayer_songs_antal_text_y ,temptxt,1,1,1,1);
+        /*
         // icon
         if (tidal_oversigt.aktiv_song_tidal_icon) {
           renderer.AddTextureRect(0,tidal_oversigt.aktiv_song_tidal_icon, config_menu.config_tidalplayer_infox+346,config_menu.config_tidalplayer_play_button_posy-124, 168, 120,1,1,1,1);
         } else {
           renderer.AddTextureRect(0,normal_icon, config_menu.config_tidalplayer_infox+346,config_menu.config_tidalplayer_play_button_posy-124, 168, 120,1,1,1,1);
         }
+        */
         result=channel->getPosition(&ms, FMOD_TIMEUNIT_MS);		// get fmod audio info
         if ((result == FMOD_OK) && (result != FMOD_ERR_INVALID_HANDLE) && (result != FMOD_ERR_CHANNEL_STOLEN)) {
           result=sound->getLength(&playtime_songlength,FMOD_TIMEUNIT_MS);
@@ -2928,7 +3061,8 @@ void display() {
           ll=playtime_songlength/1000;
           // draw length metter
         }
-        renderer.AddText(&myfont,config_menu.config_tidalplayer_infox+20, config_menu.config_tidalplayer_infoy+(7*18) ,"playtime ",1,1,1,1);
+        // renderer.AddText(&myfont,config_menu.config_tidalplayer_infox+20, config_menu.config_tidalplayer_infoy+(7*18) ,"playtime ",1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_tidalplayer_song_time_text_x, config_menu.config_tidalplayer_song_time_text_y ,"playtime ",1,1,1,1);
         if (y>0) {
           xxx = ((y/ll)*12);
         } else xxx=0;
@@ -2937,8 +3071,8 @@ void display() {
         }
         // show bitrate
         sprintf(temptxt,"%5.0f/%d Kbits",frequency,kbps);
-        renderer.AddText(&myfont,config_menu.config_radioplayer_infox+20, config_menu.config_radioplayer_infoy+(8*18) ,"Samplerate",1,1,1,1);
-        renderer.AddText(&myfont,config_menu.config_radioplayer_infox+120, config_menu.config_radioplayer_infoy+(8*18) ,temptxt,1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_tidalplayer_song_bitrate_text_x, config_menu.config_tidalplayer_song_bitrate_text_y ,"Samplerate",1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_tidalplayer_song_bitrate_text_x+100, config_menu.config_tidalplayer_song_bitrate_text_y ,temptxt,1,1,1,1);
       }
     }
     
@@ -2958,11 +3092,12 @@ void display() {
       if (result!=FMOD_OK) {
         ERRCHECK(result,0);
       }
-      renderer.AddText(&myfont,config_menu.config_musicplayer_infox+20, config_menu.config_musicplayer_infoy+(4*18) ,"Artist",1,1,1,1);
+      // renderer.AddText(&myfont,config_menu.config_musicplayer_infox+20, config_menu.config_musicplayer_infoy+(4*18) ,"Artist",1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_musicplayer_artist_text_x, config_menu.config_musicplayer_artist_text_y ,"Artist",1,1,1,1);
       aktiv_playlist.get_artistname(temptxt,do_play_music_aktiv_table_nr-1);
-      renderer.AddText(&myfont,config_menu.config_musicplayer_infox+120, config_menu.config_musicplayer_infoy+(4*18) ,temptxt,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_musicplayer_artist_text_x+100, config_menu.config_musicplayer_artist_text_y ,temptxt,1,1,1,1);
 
-      renderer.AddText(&myfont,config_menu.config_musicplayer_infox+20, config_menu.config_musicplayer_infoy+(5*18) ,"Song name",1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_musicplayer_song_name_text_x, config_menu.config_musicplayer_song_name_text_y ,"Song name",1,1,1,1);
       aktiv_playlist.get_songname(temptxt,do_play_music_aktiv_table_nr-1);
       // remove path
       char *pos;
@@ -2976,8 +3111,9 @@ void display() {
         temptxt[pos-temptxt]='\0';
       }
       temptxt[40]=0;
-      renderer.AddText(&myfont,config_menu.config_musicplayer_infox+120, config_menu.config_musicplayer_infoy+(5*18) ,temptxt,1,1,1,1);
-      renderer.AddText(&myfont,config_menu.config_musicplayer_infox+20, config_menu.config_musicplayer_infoy+(6*18) ,"Album",1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_musicplayer_song_name_text_x+100, config_menu.config_musicplayer_song_name_text_y ,temptxt,1,1,1,1);
+
+      renderer.AddText(&myfont,config_menu.config_musicplayer_song_albumname_text_x, config_menu.config_musicplayer_song_albumname_text_y ,"Album",1,1,1,1);
       aktiv_playlist.get_albumname(temptxt,do_play_music_aktiv_table_nr-1);     
       // remove path
       pos=strrchr(temptxt,'/');
@@ -2990,12 +3126,19 @@ void display() {
         temptxt[pos-temptxt]='\0';
       }
       temptxt[40]=0;
-      renderer.AddText(&myfont,config_menu.config_musicplayer_infox+120, config_menu.config_musicplayer_infoy+(6*18) ,temptxt,1,1,1,1);
-      renderer.AddText(&myfont,config_menu.config_musicplayer_infox+20, config_menu.config_musicplayer_infoy+(7*18) ,"Bit rate",1,1,1,1);
+      // renderer.AddText(&myfont,config_menu.config_musicplayer_infox+120, config_menu.config_musicplayer_infoy+(6*18) ,temptxt,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_musicplayer_song_albumname_text_x+100, config_menu.config_musicplayer_song_albumname_text_y ,temptxt,1,1,1,1);
+      
+      // renderer.AddText(&myfont,config_menu.config_musicplayer_infox+20, config_menu.config_musicplayer_infoy+(7*18) ,"Bit rate",1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_musicplayer_song_bitrate_text_x, config_menu.config_musicplayer_song_bitrate_text_y ,"Bit rate",1,1,1,1);
+
       // show playlist info # of tracks
-      renderer.AddText(&myfont,config_menu.config_musicplayer_infox+20, config_menu.config_musicplayer_infoy+(9*18) ,"Songs  ",1,1,1,1);
+      //renderer.AddText(&myfont,config_menu.config_musicplayer_infox+20, config_menu.config_musicplayer_infoy+(9*18) ,"Songs  ",1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_musicplayer_songs_antal_text_x, config_menu.config_musicplayer_songs_antal_text_y ,"Songs  ",1,1,1,1);
+
       sprintf(temptxt,"%d/%d", do_play_music_aktiv_table_nr  , aktiv_playlist.numbers_in_playlist());
-      renderer.AddText(&myfont,config_menu.config_musicplayer_infox+120, config_menu.config_musicplayer_infoy+(9*18) ,temptxt,1,1,1,1);
+      // renderer.AddText(&myfont,config_menu.config_musicplayer_infox+120, config_menu.config_musicplayer_infoy+(9*18) ,temptxt,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_musicplayer_songs_antal_text_x+100, config_menu.config_musicplayer_songs_antal_text_y ,temptxt,1,1,1,1);
     }
     if (snd) {
       // play position
@@ -3045,17 +3188,25 @@ void display() {
       // music
       if (do_zoom_music_cover) {
         std::string tt=std::to_string((int) frequency);
-        renderer.AddText(&myfont,config_menu.config_musicplayer_infox+120, config_menu.config_musicplayer_infoy+(7*18) ,tt,1,1,1,1);
-        renderer.AddText(&myfont,config_menu.config_musicplayer_infox+20, config_menu.config_musicplayer_infoy+(8*18) ,"Time",1,1,1,1);
+        // renderer.AddText(&myfont,config_menu.config_musicplayer_infox+120, config_menu.config_musicplayer_infoy+(7*18) ,tt,1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_musicplayer_song_bitrate_text_x+100, config_menu.config_musicplayer_song_bitrate_text_y ,tt,1,1,1,1);
+
+        // renderer.AddText(&myfont,config_menu.config_musicplayer_infox+20, config_menu.config_musicplayer_infoy+(8*18) ,"Time",1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_musicplayer_song_time_text_x, config_menu.config_musicplayer_song_time_text_y ,"Time",1,1,1,1);
+
         std::string tt2=fmt::format("{:02}:{:02}:{:02} ",playtime_hour,playtime_min,playtime_sec);
-        renderer.AddText(&myfont,config_menu.config_musicplayer_infox+120, config_menu.config_musicplayer_infoy+(8*18) ,tt2,1,1,1,1);
+        // renderer.AddText(&myfont,config_menu.config_musicplayer_infox+120, config_menu.config_musicplayer_infoy+(8*18) ,tt2,1,1,1,1);
+        renderer.AddText(&myfont,config_menu.config_musicplayer_song_time_text_x+100, config_menu.config_musicplayer_song_time_text_y ,tt2,1,1,1,1);
       }
     }
   }
   // show loading
   if ((vis_tidal_oversigt) && (do_show_tidal_search_oversigt)) {
     if (tidal_oversigt_loaded_begin) {
+      // show loading text
+      std::string loadinginfo_text=fmt::format("Artist found: {:.30} ",tidal_oversigt.loading_search_string);
       renderer.AddTextureRect(0,_texturetidalloading, config_menu.config_tidalplayer_infox+146,config_menu.config_tidalplayer_play_button_posy-124, 785/2, 486/2,1,1,1,1);
+      renderer.AddText(&myfont,config_menu.config_tidalplayer_infox+220, config_menu.config_tidalplayer_infoy+(6*18) ,loadinginfo_text,1,1,1,1);
       // std::cout << " Loading tidal stuf" << "\n";
     }
   }
@@ -3149,6 +3300,27 @@ void display() {
                 result = sndsystem->createSound(aktivplay_music_path,FMOD_DEFAULT | FMOD_2D | FMOD_CREATESTREAM, 0, &sound);
                 ERRCHECK(result,do_play_music_aktiv_table_nr);
               }
+
+              // check status of stream loading
+              while (true) {
+                FMOD_OPENSTATE state{};
+                FMOD_RESULT result = sound->getOpenState(&state, nullptr, nullptr, nullptr);
+                if (result != FMOD_OK) {
+                  std::fprintf(stderr, "Radio: getOpenState fejlede: %s\n", FMOD_ErrorString(result));
+                  write_logfile(logfile,(char *) "Radio: getOpenState failed");
+                  break;
+                }
+                if (state == FMOD_OPENSTATE_ERROR) {
+                  std::fprintf(stderr, "Radio: Streamen kunne ikke åbnes\n");
+                  write_logfile(logfile,(char *) "Radio: Stream not available");
+                  break;
+                  // return FMOD_ERR_INTERNAL;  // Fallback, hvis getOpenState returnerede OK
+                }
+                if (state == FMOD_OPENSTATE_READY)
+                  break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+              }
+              // if all ok then play
               if (result==FMOD_OK) {
                 result = sndsystem->playSound( sound,NULL,false, &channel);
                 musicoversigt.set_music_is_playing(true);
@@ -3193,21 +3365,86 @@ void display() {
   // tidal ask play or open playlist
   //
   if ((vis_tidal_oversigt) && (!(visur)) && (do_zoom_tidal_cover==false) && (ask_open_dir_or_play_tidal) && (tidalknapnr>0)) {
-    renderer.AddTextureRect(20,spotify_askplay, 550, 400, 551, 328,1,1,1,1);
+    if (menu_icon_over==20) renderer.AddTextureRect(20,spotify_askplay, 550, 400, 551, 328,1,1,1,1);
+    else renderer.AddTextureRect(20,spotify_askplay, 550, 400, 551, 328,0.85f,0.85f,0.85f,1.0f);
   }
 
   // first show status window
-  if ((tidal_oversigt.tidal_stop_loader_thread==false) && (tidal_oversigt.startplay) && (tidal_start_delay<5) && (!(visur))) {
+  if ((tidal_oversigt.stopSearch==false) && (tidal_oversigt.startplay) && (tidal_start_delay<5) && (!(visur))) {
       renderer.AddTextureRect(0,_texturetidalloading, 550, 400, 551, 328,1,1,1,1);
   }
   if (tidal_oversigt.startplay) {
     tidal_start_delay++;
   }
 
-  if ((tidal_oversigt.tidal_stop_loader_thread) && (tidal_oversigt.search_loaded==false)) {
+  if ((tidal_oversigt.stopSearch) && (tidal_oversigt.search_loaded==false)) {
     renderer.AddTextureRect(0,_texturetidalwait, 550, 400, 551, 328,1,1,1,1);
   }
-    
+  if ((vis_radio_oversigt) && (show_radio_options)) {
+    show_radio_options=false; // Reset the flag after handling the options
+    std::string selected_option = radiooversigt.show_radio_options();
+    radiooversigt.scrollPos=0;
+    selected_option.erase( std::remove(selected_option.begin(), selected_option.end(), '\n'), selected_option.end() );
+    if (!selected_option.empty()) {
+      // Handle the selected option
+      if (selected_option == "0") {
+        printf("Favorites first selected\n");
+        radiooversigt.clean_radio_oversigt(); // clean all
+        radiooversigt.opdatere_radio_oversigt(19); // Update the radio overview with favorites first
+      }
+      if (selected_option == "27") {
+        radiooversigt.clean_radio_oversigt(); // clean all
+        radiooversigt.opdatere_radio_oversigt(19);// land kode
+      } else if (selected_option == "28") {
+        radiooversigt.clean_radio_oversigt(); // clean all
+        radiooversigt.opdatere_radio_oversigt(28); // bitrate
+      } else if (selected_option == "1") {
+        radiooversigt.clean_radio_oversigt(); // clean all
+        radiooversigt.opdatere_radio_oversigt(1);
+        // Perform action for Option3
+      } else if (selected_option == "20") {
+        radiooversigt.clean_radio_oversigt(); // clean all
+        radiooversigt.opdatere_radio_oversigt(20);
+        // Perform action for Option2
+      } else if (selected_option == "2") {
+        radiooversigt.clean_radio_oversigt(); // clean all
+        radiooversigt.opdatere_radio_oversigt(2);
+        // Perform action for Option2
+      } else if (selected_option == "3") {
+        radiooversigt.clean_radio_oversigt(); // clean all
+        radiooversigt.opdatere_radio_oversigt(3);
+        // Perform action for Option2
+      } else if (selected_option == "4") {
+        radiooversigt.clean_radio_oversigt(); // clean all
+        radiooversigt.opdatere_radio_oversigt(4);
+        // Perform action for Option2
+      } else if (selected_option == "5") {
+        radiooversigt.clean_radio_oversigt(); // clean all
+        radiooversigt.opdatere_radio_oversigt(5);
+      } else if (selected_option == "6") {
+        radiooversigt.clean_radio_oversigt(); // clean all
+        radiooversigt.opdatere_radio_oversigt(6);
+      } else if (selected_option == "7") {
+        radiooversigt.clean_radio_oversigt(); // clean all
+        radiooversigt.opdatere_radio_oversigt(7);
+        printf("Option9 selected\n");
+      } else if (selected_option == "8") {
+        radiooversigt.clean_radio_oversigt(); // clean all
+        radiooversigt.opdatere_radio_oversigt(8);
+        printf("Option12 selected\n");
+      } else if (selected_option == "9") {
+        radiooversigt.clean_radio_oversigt(); // clean all
+        radiooversigt.opdatere_radio_oversigt(9);
+        printf("Option23 selected\n");
+      } else if (selected_option == "10") {
+        radiooversigt.clean_radio_oversigt(); // clean all
+        radiooversigt.opdatere_radio_oversigt(10);
+        printf("Option21 selected\n");
+      }
+    }
+  }
+
+
   // start play
   // after 4 frames. Do play
   if ((tidal_oversigt.startplay) && (tidal_start_delay==4) && (!(visur))) {
@@ -3249,6 +3486,7 @@ void display() {
               musicoversigt.set_music_is_playing(false);
               antal_i_tidal_playlist = tidal_oversigt.tidal_play_now_album((char *) tidal_oversigt.get_tidal_playlistid( tidalknapnr-1 ), tidalknapnr-1 , 1);
               tidal_oversigt.set_tidal_playing_flag(true);                          // set playing flag
+              tidal_oversigt.tidal_is_playing=true;
               snd = 1;                                // set play new flag
               if (antal_i_tidal_playlist) {
                 tidal_oversigt.tidal_set_aktiv_song(0);
@@ -3602,6 +3840,7 @@ void display() {
         } else {
           // radiooversigt.set_radio_online(rknapnr-1,false);			// set radio til ofline (vis som rød)
           // radiooversigt.set_radio_aktiv(rknapnr-1,false);			  //
+          radiooversigt.playing=false;                                 // set playing flag
           snd=0;
         }
         if (result==FMOD_OK) {
@@ -3757,6 +3996,8 @@ void display() {
     if (do_show_setup_spotify) spotify_oversigt.show_setup_spotify();
     if (do_show_setup_torrent) show_setup_torrent();                    // torrent setup
     if (do_show_setup_tema) show_setup_tema();                          // tema
+    if (do_show_setup_wifi) show_setup_wifi();                          // tema
+    if (do_show_setup_about) show_setup_about();                          // tema
     if (do_show_setup_rss) show_setup_rss(configrss_ofset);
     if (do_show_setup_keys) show_setup_keys();
     if (do_show_tvgraber) show_setup_tv_graber(tvchannel_startofset);   // tv graber
@@ -3802,6 +4043,7 @@ void display() {
     do_stop_radio = false;
     do_stop_music_all = true;
     radiooversigt.playingstationnr=-1;
+    radiooversigt.playing=false;                                 // set playing flag to stop
   }
 
   // check if we play. and set playing var to 1
@@ -3938,18 +4180,19 @@ void display() {
     }
   }
 
-  if (visur==false) {
+  if ((visur==false) && (tema!=4)) {
     // vis uv in corner
     int high;
     int uvxpos=1650;
     if (vis_uv_meter) {
       if ((configuvmeter==1) || (configuvmeter==4)) {
         for(int qq=0;qq<32;qq++) {
-          int yypos = 1050;
+          int yypos = 1080;
           float decay = 0.8f;        // 0.05f
           static float barHeights[45] = {0}; // persistent for smoothing
           // old float target = sqrtf(spectrum[qq] * 8.0f) * 2.0f;
-          float target = log1pf(spectrum[qq] * 64.0f) * 4.0f;
+          // float target = log1pf(spectrum[qq] * 64.0f) * 4.0f;
+          float target = fastSpectrumTarget(spectrum[qq]);
           if (target > barHeights[qq]) {
             barHeights[qq] = target;
           } else {
@@ -3968,12 +4211,13 @@ void display() {
       }
       if ((configuvmeter==2) || (configuvmeter==3)) {
         for(int qq=0;qq<32;qq++) {
-          int yypos = 1050;
+          int yypos = 1080;
           float decay = 0.8f;        // 0.05f
           static float barHeights[45] = {0}; // persistent for smoothing
       
           // old float target = sqrtf(spectrum[qq] * 8.0f) * 2.0f;
-          float target = log1pf(spectrum[qq] * 64.0f) * 4.0f;
+          // slow float target = log1pf(spectrum[qq] * 64.0f) * 4.0f;
+          float target = fastSpectrumTarget(spectrum[qq]);
           if (target > barHeights[qq]) {
             barHeights[qq] = target;
           } else {
@@ -3991,12 +4235,67 @@ void display() {
       }
     }
   }
+
   
+  if ((visur==false) && ((do_zoom_radio_cover) || (do_zoom_music_cover) || (do_zoom_tidal_cover)) && (tema==4)) {
+    // vis uv in corner
+    int high;
+    int uvxpos=1300;
+    if (vis_uv_meter) {
+      if ((configuvmeter==1) || (configuvmeter==4)) {
+        for(int qq=0;qq<28;qq++) {
+          int yypos = 1020;
+          float decay = 0.8f;        // 0.05f
+          static float barHeights[45] = {0}; // persistent for smoothing
+          // old float target = sqrtf(spectrum[qq] * 8.0f) * 2.0f;
+          // float target = log1pf(spectrum[qq] * 64.0f) * 4.0f;
+          float target = fastSpectrumTarget(spectrum[qq]);
+          if (target > barHeights[qq]) {
+            barHeights[qq] = target;
+          } else {
+            barHeights[qq] -= decay;
+            if (barHeights[qq] < 0) barHeights[qq] = 0;
+          }
+          high = barHeights[qq]/4;
+          // if (vis_tidal_oversigt) 
+          if (high>9) high=9;
+          for(int i=0;i<high;i++) {
+            renderer.AddTextureRect(0,texturedot, uvxpos, yypos, 20, 20,1,1,1,1);
+            yypos = yypos - 14;  // 16
+          }
+          uvxpos += 10;
+        }
+      }
+      if ((configuvmeter==2) || (configuvmeter==3)) {
+        for(int qq=0;qq<28;qq++) {
+          int yypos = 1020;
+          float decay = 0.8f;        // 0.05f
+          static float barHeights[45] = {0}; // persistent for smoothing
+          // old float target = sqrtf(spectrum[qq] * 8.0f) * 2.0f;
+          // slow float target = log1pf(spectrum[qq] * 64.0f) * 4.0f;
+          float target = fastSpectrumTarget(spectrum[qq]);
+          if (target > barHeights[qq]) {
+            barHeights[qq] = target;
+          } else {
+            barHeights[qq] -= decay;
+            if (barHeights[qq] < 0) barHeights[qq] = 0;
+          }
+          high = barHeights[qq]/4;
+          if (high>9) high=9;
+          for(int i=0;i<high;i++) {
+            renderer.AddTextureRect(0,texturedot, uvxpos, yypos, 20, 20,1,1,1,1);
+            yypos = yypos - 14;  // 16
+          }
+          uvxpos += 10;
+        }
+      }
+    }
+  }
+
   // reset tidal (reload playlists)
   if (tidal_oversigt.do_setup_tidal_start_entry) {
     tidal_oversigt.setup_tidal_start_entry();
   }
-
 
   //
   // show search box and text for radio and music and movie and spotify and tidal offline search NOT spotify online search
@@ -4022,13 +4321,38 @@ void display() {
       renderer.AddTextureRect(0,volume_window, xof, yof, buttonsizex, buttonsizey,1,1,1,1);
       if (configsoundvolume>0) {
         xof = (1920.0f/2.0)-(248.0f/2.0f) + 60.0f;
-        yof = 922.0f;
+        yof = 926.0f;
         buttonsizex = (configsoundvolume*168.0f);
-        buttonsizey = 14.0f;
-        renderer.AddTextureRect(0,volume_window, xof, yof, buttonsizex, buttonsizey,1,1,1,1);
+        buttonsizey = 4.0f;
+        renderer.AddTextureRect(0,0, xof, yof, buttonsizex, buttonsizey,0.8f,0.8f,0.8f,1.0f);
       }
     } else show_volume_info=false;
   }
+
+  // show wifi connection staus 
+  float wxof = 50;
+  float wyof = 50.0f;
+  float wbuttonsizex = 213.0f;
+  float wbuttonsizey = 100.0f;
+ 
+  if (wifinets.wifi_ops_running) {
+    renderer.AddTextureRect(0,_textureIdwifistatus, wxof, wyof, wbuttonsizex, wbuttonsizey,1,1,1,1);
+    if (wifinets.wifi_ops_running_timeout==0) renderer.AddText(&myfont,wxof+(2*18.0f), wyof+58 ,"Wifi Connecting.",1,1,1,1);
+  }
+  if ((wifinets.wifi_ops_running==false) && (wifinets.wifi_ops_running_timeout>0) && (wifinets.wifi_ops_running_timeout<201)) {
+    renderer.AddTextureRect(0,_textureIdwifistatus, wxof, wyof, wbuttonsizex, wbuttonsizey,1,1,1,1);
+    if (wifinets.active_wifinetwork_fault==false) 
+      renderer.AddText(&myfont,wxof+(2*18.0f), wyof+58 ,"Wifi connected.",1,1,1,1);
+    else 
+      renderer.AddText(&myfont,wxof+(2*18.0f), wyof+58 ,"Wifi fault.",1,1,1,1);
+    if (wifinets.wifi_ops_running_timeout>200) {
+      wifinets.wifi_ops_running_timeout=0;
+      wifinets.wifi_ops_running=false;
+    }
+    wifinets.wifi_ops_running_timeout = wifinets.wifi_ops_running_timeout + 1;
+  }
+  // end - show wifi connection staus 
+
 
   // save config
   if (do_save_config) {
@@ -4045,7 +4369,7 @@ void display() {
   // debug mode 1
   showfps=true;
   show_status=false;
-  if ((showfps) && (show_status==false)) {
+  if ((debugmode) && (showfps) && (show_status==false)) {
     // Gather our frames per second
     Frames++;
     GLuint t = SDL_GetTicks();
@@ -4055,12 +4379,29 @@ void display() {
     T0 = t;
     Frames = 0;
     char temptxt111[2000];
-    sprintf(temptxt,"FPS: %-4.0f vis_radio_oversigt %d vis_music_oversigt %d vis_film_oversigt %d vis_tidal_oversigt %d vis_spotify_oversigt %d\n", fps, vis_radio_oversigt, vis_music_oversigt, vis_film_oversigt, vis_tidal_oversigt, vis_spotify_oversigt);
-    sprintf(temptxt111,"do_play_music_aktiv_table_nr %d radiooversigt.playing %d do_play_stream %d tidal_oversigt.tidal_is_playing %d do_play_recorded_aktiv_nr %d \n",do_play_music_aktiv_table_nr, radiooversigt.playing, do_play_stream, tidal_oversigt.get_tidal_playing_flag(), do_play_recorded_aktiv_nr);
-
-    renderer.AddTextureRect(0,big_search_bar,1, 1000, 1000, 100 ,1,1,1,1);
+    sprintf(temptxt,"FPS: %-4.0f \n", fps);
     renderer.AddText(&myfont,1, 1070 ,temptxt,1,1,1,1);
-    renderer.AddText(&myfont,1, 1050 ,temptxt111,1,1,1,1);
+    if (debugmode & 1) {
+      renderer.AddTextureRect(0, 0, 0, 90, 280, 140, 1, 1, 1, 0.2f);
+      sprintf(temptxt,"do_play_music_aktiv_table_nr %d \n",do_play_music_aktiv_table_nr);
+      renderer.AddText(&myfont_debug_font,10, 110 ,temptxt,1,1,1,0.8f);
+      sprintf(temptxt,"ask_open_dir_or_play_music %d \n",ask_open_dir_or_play_music);
+      renderer.AddText(&myfont_debug_font,10, 122 ,temptxt,1,1,1,0.8f);
+      sprintf(temptxt,"ask_open_dir_or_play %d \n",ask_open_dir_or_play);
+      renderer.AddText(&myfont_debug_font,10, 134 ,temptxt,1,1,1,0.8f);
+      sprintf(temptxt,"radiooversigt.playing %d \n",radiooversigt.playing);
+      renderer.AddText(&myfont_debug_font,10, 146 ,temptxt,1,1,1,0.8f);
+      sprintf(temptxt,"vis_music_oversigt %d \n",vis_music_oversigt);
+      renderer.AddText(&myfont_debug_font,10, 158 ,temptxt,1,1,1,0.8f);
+      sprintf(temptxt,"vis_radio_oversigt %d \n",vis_radio_oversigt);
+      renderer.AddText(&myfont_debug_font,10, 170 ,temptxt,1,1,1,0.8f);
+      sprintf(temptxt,"vis_film_oversigt %d \n",vis_film_oversigt);
+      renderer.AddText(&myfont_debug_font,10, 182 ,temptxt,1,1,1,0.8f);
+      sprintf(temptxt,"vis_tidal_oversigt %d \n",vis_tidal_oversigt);
+      renderer.AddText(&myfont_debug_font,10, 194 ,temptxt,1,1,1,0.8f);
+      sprintf(temptxt,"vis_spotify_oversigt %d \n",vis_spotify_oversigt);
+      renderer.AddText(&myfont_debug_font,10, 206 ,temptxt,1,1,1,0.8f);
+    }
   }
   renderer.End();
   glutSwapBuffers();
@@ -4068,7 +4409,31 @@ void display() {
 
 
 
+// ****************************************************************************************
+//
+// fast spectrum target function (used in display fuction to show uv meter)
+//  
+// ****************************************************************************************
 
+inline float fastSpectrumTarget(float spectrum) {
+    float x = 1.0f + spectrum * 64.0f;
+
+    std::uint32_t bits;
+    std::memcpy(&bits, &x, sizeof(bits));
+
+    const int exponent = int((bits >> 23) & 255u) - 127;
+
+    // Normalisér til intervallet [1, 2).
+    bits = (bits & 0x007FFFFFu) | 0x3F800000u;
+    float m;
+    std::memcpy(&m, &bits, sizeof(m));
+
+    const float z  = (m - 1.0f) / (m + 1.0f);
+    const float z2 = z * z;
+
+    return float(exponent) * 2.77258872f
+         + 8.0f * z * (1.0f + z2 * (0.33333333f + z2 * 0.2f));
+}
 
 // ****************************************************************************************
 //
@@ -4160,6 +4525,9 @@ void update2(int value) {
         // lirc vis_tv_oversigt
         if (strcmp(cmd,"KEY_EPG")==0) {                   // show tv guide
           vis_tv_oversigt = !vis_tv_oversigt;  		        // show/hide tv oversigt
+          if (vis_tv_oversigt) {
+            aktiv_tv_oversigt.introStartMs = glutGet(GLUT_ELAPSED_TIME);
+          }
           vis_film_oversigt    = false; 						   	  // sluk film oversigt
           vis_music_oversigt   = false;  							    // sluk music oversigt
           do_zoom_film_cover   = false;									  // sluk zoom film
@@ -4875,7 +5243,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
           tidal_oversigt.velocityX = tidal_oversigt.velocityY = 0; // nulstil
           tidal_oversigt.downTimeMs = glutGet(GLUT_ELAPSED_TIME);
           tidal_oversigt.moved=false;
-        } 
+        }
                    
         if (vis_music_oversigt) {
           // touch screen scroll
@@ -4912,6 +5280,14 @@ void handleMouse(int button,int state,int mousex,int mousey) {
           film_oversigt.velocityX = film_oversigt.velocityY = 0; // nulstil
           film_oversigt.downTimeMs = glutGet(GLUT_ELAPSED_TIME);
           film_oversigt.moved=false;
+        }
+
+        // in editor mode
+        if (multi_editor) {
+          textEditor.MouseClick(static_cast<float>(mousex),static_cast<float>(mousey));
+          if (button == 3) textEditor.ScrollUp();
+          if (button == 4) textEditor.ScrollDown();
+
         }
 
       }
@@ -4974,13 +5350,14 @@ void handleMouse(int button,int state,int mousex,int mousey) {
           // in setup menu
           if (do_show_setup) {
             // test for setup menu sound
-            if ((id==SOUND_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
+            if ((id==SOUND_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_wifi==false) && (do_show_setup_about==false)) {
               do_show_setup_sound = true;
               // do_show_setup_sql = false;
               do_show_setup_backend = false;
               do_show_setup_network = false;
               do_show_setup_screen = false;
               do_show_setup_tema = false;
+              do_show_setup_wifi = false;
               do_show_setup_font = false;
               do_show_setup_keys = false;
               do_show_videoplayer = false;
@@ -4992,13 +5369,14 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               strcpy(keybuffer,"");
             }
             // test NETWORK setup
-            if ((id==NETWORK_SETUP_OVERVIEW)  && (do_show_setup_backend==false) && (do_show_setup_sound==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_keys==false)) {
+            if ((id==NETWORK_SETUP_OVERVIEW)  && (do_show_setup_backend==false) && (do_show_setup_sound==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_keys==false) && (do_show_setup_wifi==false)) {
               do_show_setup_sound = false;
               do_show_setup_screen = false;
               // do_show_setup_sql = false;
               do_show_setup_backend = false;
               do_show_setup_network = true;
               do_show_setup_tema = false;
+              do_show_setup_wifi = false;
               do_show_setup_font = false;
               do_show_setup_keys = false;
               do_show_videoplayer = false;
@@ -5007,7 +5385,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               do_show_setup_torrent = false;
             }
             // test for gfx opløsning
-            if ((id==GFX_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_sound==false) && (do_show_setup_keys==false)) {
+            if ((id==GFX_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_sound==false) && (do_show_setup_keys==false) && (do_show_setup_wifi==false)) {
               do_show_setup_sound = false;
               do_show_setup_screen = false;
               // do_show_setup_sql = false;
@@ -5015,6 +5393,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               do_show_setup_network = false;
               do_show_setup_font = false;
               do_show_setup_tema = true;
+              do_show_setup_wifi = false;
               do_show_setup_keys = false;
               do_show_videoplayer = false;
               do_show_tvgraber = false;
@@ -5022,13 +5401,14 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               do_show_setup_torrent = false;
             }
             // test for screen setup
-            if ((id==SCREEN_SETUP_OVERVIEW)  && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_sound==false) && (do_show_setup_keys==false)) {
+            if ((id==SCREEN_SETUP_OVERVIEW)  && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_sound==false) && (do_show_setup_keys==false) && (do_show_setup_wifi==false)) {
               do_show_setup_sound = false;
               do_show_setup_screen = true;
               // do_show_setup_sql = false;
               do_show_setup_backend = false;
               do_show_setup_network = false;
               do_show_setup_tema = false;
+              do_show_setup_wifi = false;
               do_show_setup_font = false;
               do_show_setup_keys = false;
               do_show_videoplayer = false;
@@ -5037,7 +5417,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               do_show_setup_torrent = false;
             }
             // test for torrent setup/info
-            if ((id==TORRENT_SETUP_OVERVIEW) && (do_show_setup_sound==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_keys==false))  {
+            if ((id==TORRENT_SETUP_OVERVIEW) && (do_show_setup_sound==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_keys==false) && (do_show_setup_wifi==false)) {
               do_show_setup_sound = false;
               do_show_setup_screen = false;
               do_show_setup_backend = false;
@@ -5052,7 +5432,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
 
             }
             // test for ttffont setup/info
-            if ((id==TTF_SETUP_OVERVIEW) && (do_show_setup_sound==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_keys==false))  {
+            if ((id==TTF_SETUP_OVERVIEW) && (do_show_setup_sound==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_keys==false) && (do_show_setup_wifi==false)) {
               do_show_setup_sound = false;
               do_show_setup_screen = false;
               // do_show_setup_sql = false;
@@ -5068,7 +5448,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
 
             }
             // test for F keys setup/info
-            if ((id==FKEYS_SETUP_OVERVIEW) && (do_show_setup_sound==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_keys==false))  {
+            if ((id==FKEYS_SETUP_OVERVIEW) && (do_show_setup_sound==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_keys==false) && (do_show_setup_wifi==false)) {
               do_show_setup_sound = false;
               do_show_setup_screen = false;
               // do_show_setup_sql = false;
@@ -5084,7 +5464,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
 
             }
             // test for setupclose
-            if ((id==CLOSE_SETUP_OVERVIEW) && (do_show_setup_rss==false) && (do_show_setup_spotify==false) && (do_show_setup_tidal==false) && (do_show_setup_sound==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_keys==false)) {
+            if ((id==CLOSE_SETUP_OVERVIEW) && (do_show_setup_rss==false) && (do_show_setup_spotify==false) && (do_show_setup_tidal==false) && (do_show_setup_sound==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_keys==false) && (do_show_setup_wifi==false)) {
               do_show_setup_sound = false;
               do_show_setup_screen = false;
               // do_show_setup_sql = false;
@@ -5100,7 +5480,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               do_show_setup_torrent = false;
               do_save_config = true;             // save setup now
             }
-            if ((id==VIDEO_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
+            if ((id==VIDEO_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_wifi==false)) {
               do_show_videoplayer = true;
               do_show_setup_sound = false;
               // do_show_setup_sql = false;
@@ -5116,7 +5496,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
 
             }
             // do_show_tvgraber
-            if ((id==TVGRABER_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
+            if ((id==TVGRABER_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_wifi==false)) {
               do_show_setup_sound = false;
               // do_show_setup_sql = false;
               do_show_setup_backend = false;
@@ -5131,14 +5511,65 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               do_show_setup_torrent = false;
 
             }
+
+             
+            if ((id==WIFI_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
+              do_show_setup_wifi = true;
+              do_show_setup_sound = false;
+              do_show_setup_backend = false;
+              do_show_setup_network = false;
+              do_show_setup_screen = false;
+              do_show_setup_tema = false;
+              do_show_setup_font = false;
+              do_show_setup_keys = false;
+              do_show_videoplayer = false;
+              do_show_tvgraber = false;
+              do_show_setup_tidal = false;
+              do_show_setup_torrent = false;
+            }
+
+            if ((id==SETUP_ABOUT_OVERVIEW) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
+              do_show_setup_about = true;
+              do_show_setup_wifi = false;
+              do_show_setup_sound = false;
+              do_show_setup_backend = false;
+              do_show_setup_network = false;
+              do_show_setup_screen = false;
+              do_show_setup_tema = false;
+              do_show_setup_font = false;
+              do_show_setup_keys = false;
+              do_show_videoplayer = false;
+              do_show_tvgraber = false;
+              do_show_setup_tidal = false;
+              do_show_setup_torrent = false;
+            }
+
+            if ((id==SETUP_CLOSE_ALL) && (do_show_setup_backend==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
+              do_show_setup_wifi = false;
+              do_show_setup_about = false;
+              do_show_setup_sound = false;
+              do_show_setup_backend = false;
+              do_show_setup_network = false;
+              do_show_setup_screen = false;
+              do_show_setup_tema = false;
+              do_show_setup_font = false;
+              do_show_setup_keys = false;
+              do_show_videoplayer = false;
+              do_show_tvgraber = false;
+              do_show_setup_tidal = false;
+              do_show_setup_torrent = false;
+            }
+
+
             // test for close windows again icon for all other windows in setup glLoadName(40)
-            if ((id==40) && ((do_show_setup_tidal) || (do_show_setup_spotify) || (do_show_setup_sound) || (do_show_setup_screen) || (do_show_setup_backend) || (do_show_setup_torrent) || (do_show_setup_network) || (do_show_setup_tema) || (do_show_setup_font) || (do_show_setup_keys) || (do_show_videoplayer) || (do_show_setup_rss) || (do_show_tvgraber))) {
+            if ((id==40) && ((do_show_setup_tidal) || (do_show_setup_spotify) || (do_show_setup_sound) || (do_show_setup_screen) || (do_show_setup_backend) || (do_show_setup_torrent) || (do_show_setup_network) || (do_show_setup_tema) || (do_show_setup_font) || (do_show_setup_keys) || (do_show_videoplayer) || (do_show_setup_rss) || (do_show_tvgraber) || (do_show_setup_wifi))) {
               do_show_setup_sound = false;
               do_show_setup_screen = false;
               // do_show_setup_sql = false;
               do_show_setup_backend = false;
               do_show_setup_network = false;
               do_show_setup_tema = false;
+              do_show_setup_wifi = false;
               do_show_setup_keys = false;
               do_show_videoplayer = false;
               do_show_setup_spotify = false;
@@ -5170,6 +5601,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               }
             }
 
+            
             if (do_show_setup_font) {
               if (id==41) {
                 fprintf(stderr,"Set aktiv font to '%s' \n",aktivfont.typeinfo[aktivfont.selected_font_nr].fontname);
@@ -5184,7 +5616,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             }
 
             // test for tema setup/info
-            if ((id==TEMA_SETUP_OVERVIEW) && (do_show_setup_sound==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_font==false) && (do_show_setup_tema))  {
+            if ((id==TEMA_SETUP_OVERVIEW) && (do_show_setup_sound==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_font==false) && (do_show_setup_tema) && (do_show_setup_wifi==false))  {
               // next tema
               tema++;
               if (tema>TEMA_ANTAL) tema = 1;
@@ -5193,7 +5625,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             
 
             // test for select rss setup
-            if ((id==RSS_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_tvgraber==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
+            if ((id==RSS_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_tvgraber==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_wifi==false)) {
               // close  all show setup windows
               do_show_setup_sound = false;
               // do_show_setup_sql = false;
@@ -5213,7 +5645,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             }
 
             // test for select rss setup
-            if ((id==SETUP_BACKEND) && (do_show_setup_backend==false) && (do_show_tvgraber==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
+            if ((id==SETUP_BACKEND) && (do_show_setup_backend==false) && (do_show_tvgraber==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_wifi==false)) {
               // close  all show setup windows
               do_show_setup_sound = false;
               // do_show_setup_sql = false;
@@ -5234,7 +5666,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             }
 
             // test for select spotify setup
-            if ((id==SPOTIFY_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_tvgraber==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_rss==false)) {
+            if ((id==SPOTIFY_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_tvgraber==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_rss==false) && (do_show_setup_wifi==false)) {
               // close  all show setup windows
               do_show_setup_sound = false;
               // do_show_setup_sql = false;
@@ -5253,7 +5685,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               do_show_setup_torrent = false;
             }
             // test for tidal select setup
-            if ((id==TIDAL_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_tvgraber==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_rss==false && (do_show_setup_spotify==false))) {
+            if ((id==TIDAL_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_tvgraber==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup_rss==false && (do_show_setup_spotify==false) && (do_show_setup_wifi==false))) {
               // close  all show setup windows
               do_show_setup_sound = false;
               // do_show_setup_sql = false;
@@ -5273,7 +5705,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             }
 
             // test for select network setup
-            if ((id==NETWORK_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_tvgraber==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false)) {
+            if ((id==NETWORK_SETUP_OVERVIEW) && (do_show_setup_backend==false) && (do_show_tvgraber==false) && (do_show_setup_network==false) && (do_show_setup_screen==false) && (do_show_setup_tema==false) && (do_show_setup==false)) {
               // close  all show setup windows
               do_show_setup_sound = false;
               // do_show_setup_sql = false;
@@ -5295,8 +5727,19 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             if ((id==40) && (do_show_setup_network)) do_show_setup_network=false;
 
             //
-            if (id==45) {
+            if (id==SETUP_BACKEND) {
               fprintf(stderr,"45 Button pressed \n");
+            }
+
+            if (id==WIFI_SETUP_OVERVIEW) {
+              
+              fprintf(stderr,"46 Button pressed (Wifi netsetup)\n");
+            }
+
+            if (do_show_setup_tema) {
+              if (id==42) {
+                do_show_setup_tema=false;
+              }
             }
           } 
         
@@ -5304,6 +5747,10 @@ void handleMouse(int button,int state,int mousex,int mousey) {
           // main menu
           if (id==TV) {
             vis_tv_oversigt = true;
+            aktiv_tv_oversigt.introStartMs = glutGet(GLUT_ELAPSED_TIME);
+          }
+          if (id==3) {
+            vis_film_oversigt = false;
           }
           
           if (vis_radio_oversigt) {
@@ -5399,13 +5846,14 @@ void handleMouse(int button,int state,int mousex,int mousey) {
           // menu entry (3)
           if ((id==MOVIE) && (vis_stream_or_movie_oversigt==true)) {
             printf("Movie selected \n");
-            vis_stream_or_movie_oversigt = false;
+            // vis_stream_or_movie_oversigt = false;
             // close all other setup windows
             vis_radio_oversigt = false;
             radiooversigt.radioIntroStarted=false;
             vis_music_oversigt = false;
             musicoversigt.musicIntroStarted=false;
             vis_film_oversigt = !vis_film_oversigt;
+            vis_stream_or_movie_oversigt=false;
             if (vis_film_oversigt==false) {
               film_oversigt.filmIntroStarted=false;
             }
@@ -5448,7 +5896,10 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             vis_tv_oversigt = false;
             vis_radio_or_music_oversigt = false;
             vis_spotify_oversigt=false;
-            vis_tidal_oversigt = !vis_tidal_oversigt;
+            if ((vis_tidal_oversigt) && (vis_radio_or_music_oversigt==false)) {
+              vis_tidal_oversigt=false;
+              vis_radio_or_music_oversigt=true;
+            } else vis_tidal_oversigt =! vis_tidal_oversigt;
             if (vis_tidal_oversigt==false) {
               tidal_oversigt.tidalIntroStarted=false;
             }
@@ -5528,12 +5979,17 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             if (id==24) {
               radiooversigt.onScroll(+11.25);
             }
+            // close radio view
+            if (id==30) {
+              do_zoom_radio_cover=!do_zoom_radio_cover;
+            }
           }
           
           // stream / movie v
           if (vis_stream_or_movie_oversigt) {
             if (id==29) {
               if (vis_film_oversigt) vis_film_oversigt=false;
+              // vis_stream_or_movie_oversigt=false;
               vis_stream_or_movie_oversigt =! vis_stream_or_movie_oversigt;
               film_oversigt.filmIntroStarted=false;
               tidal_oversigt.tidalIntroStarted=false;
@@ -5567,8 +6023,15 @@ void handleMouse(int button,int state,int mousex,int mousey) {
           //
           if (vis_film_oversigt) {
             if ((film_oversigt.editmode==0) && (film_oversigt.dragging==false) && (film_oversigt.moved==false) && (film_oversigt.gettouchbutton==true)) {
+
+              if (film_oversigt.editmode==0) {
+                if (id==30) {
+                  do_zoom_film_cover=!do_zoom_film_cover;
+                }
+              }
+
               // har vi valgt en film.
-              if (id>99) {
+              if ((id>99) && (film_oversigt.editmode==0)) {
                 printf("Vælg film \n");
                 fknapnr=id-99;
                 film_key_selected=fknapnr;
@@ -5644,7 +6107,9 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               }
             }
           }
+          //
           // used in new movie overview
+          //
           if (vis_nyefilm_oversigt) {
             if (id>99) {
               printf("Vælg film \n");
@@ -5675,11 +6140,20 @@ void handleMouse(int button,int state,int mousex,int mousey) {
           }
           */
 
+          if ((vis_music_oversigt) && (id==27)) {
+            do_zoom_music_cover =! do_zoom_music_cover;
+            id=0;
+          }
+
           // music select play stuf
-          if ((vis_music_oversigt) && (do_zoom_music_cover==false)) {
+          if ((vis_music_oversigt || do_show_music_search_oversigt) && (do_zoom_music_cover==false)) {
             if (id>99) {
               mknapnr=id-99;
               ask_open_dir_or_play_music=true;
+            }
+            // enable music search view
+            if (id==5) {
+              do_show_music_search_oversigt = !do_show_music_search_oversigt;
             }
             
             // back button
@@ -5687,6 +6161,9 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               ask_open_dir_or_play_music=false;
               mknapnr=0;
               musicoversigt.opdatere_music_oversigt(0);  // hent list over mythtv playlistes
+            }
+            if ((id==100)  && (mknapnr>0) && (strcmp(musicoversigt.get_album_name(mknapnr-1),"PLAYLIST")==0)){
+              mknapnr=id-99;
             }
 
             if (ask_open_dir_or_play_music) {
@@ -5708,29 +6185,24 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             }
           }
           
-          if ((vis_music_oversigt) && (do_zoom_music_cover==false)) {
-            if (id==23) {
-              musicoversigt.onScroll(-11.25);
+          if (vis_music_oversigt) {
+            if (do_zoom_music_cover==false) {
+              if (id==23) {
+                musicoversigt.onScroll(-11.25);
+              }
+              if (id==24) {
+                musicoversigt.onScroll(+11.25);
+              }
             }
-            if (id==24) {
-              musicoversigt.onScroll(+11.25);
+
+            
+            if (do_zoom_music_cover) {
+              // close music view
+              if (id==30) {
+                do_zoom_music_cover=!do_zoom_music_cover;
+              }
             }
           }
-
-          // stop music
-          if ((vis_music_oversigt) && (do_zoom_music_cover)) {
-            if (id==9) {
-              do_stop_music=true;
-              do_zoom_music_cover=false;
-              musicoversigt.set_music_is_playing(false);
-              snd=0;
-              id=0;
-              dirmusic.emtydirmusic();      // clear last list
-              sound->release();							// stop last playing song
-              mknapnr = 0;
-            }
-          }
-
 
           // music control
           if ((musicoversigt.get_music_is_playing()) && (do_zoom_music_cover)) {
@@ -5752,6 +6224,16 @@ void handleMouse(int button,int state,int mousex,int mousey) {
                 do_play_music_aktiv_table_nr--;
               }
             }
+            if (id==9) {
+              do_stop_music=true;
+              do_zoom_music_cover=false;
+              musicoversigt.set_music_is_playing(false);
+              snd=0;
+              id=0;
+              dirmusic.emtydirmusic();      // clear last list
+              sound->release();							// stop last playing song
+              mknapnr = 0;
+            }
           }
 
           //
@@ -5759,8 +6241,8 @@ void handleMouse(int button,int state,int mousex,int mousey) {
           //
           // old ver if ((mknapnr>0) && (vis_music_oversigt) && (ask_open_dir_or_play_aopen==false) && (dirmusic.numbersinlist()==0)) {
 
-          if ((vis_music_oversigt) && (do_shift_song==false)) {
-            if ((mknapnr>0) && (vis_music_oversigt) && (ask_open_dir_or_play_aopen==false)) {
+          if ((vis_music_oversigt || do_show_music_search_oversigt) && (do_shift_song==false)) {
+            if ((mknapnr>0) && (vis_music_oversigt || do_show_music_search_oversigt) && (ask_open_dir_or_play_aopen==false)) {
               if (((mknapnr-1==0) || (musicoversigt.get_directory_id(mknapnr-1)!=0)) && (!(do_zoom_music_cover))) {
                 // normal song list
                 if (musicoversigt.get_album_type(mknapnr-1)==0) {
@@ -5829,7 +6311,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
 
 
           // auto open dir if dirid
-          if ((vis_music_oversigt) && (do_shift_song==false)) {
+          if ((vis_music_oversigt || do_show_music_search_oversigt) && (do_shift_song==false)) {
             // auto open dir
             if ((ask_open_dir_or_play_aopen && (musicoversigt.get_directory_id(mknapnr-1) > 0))) {
               ask_open_dir_or_play=false;
@@ -5855,7 +6337,8 @@ void handleMouse(int button,int state,int mousex,int mousey) {
 
                 // New ver
                 // hent fra db
-                if (do_show_music_search_oversigt==false) {
+                // denne test er disabled da vi altid vil hente fra db hvis der er et dirid/playlistid
+                // if (do_show_music_search_oversigt==false) {
                   if (musicoversigt.opdatere_music_oversigt(musicoversigt.get_directory_id(mknapnr-1))>0) {
                     do_update_music_icons_now_in_thread=true;                                      // opdatere icons nu
                     // musicoversigt.opdatere_music_oversigt_icons();                                  // load icons
@@ -5870,7 +6353,7 @@ void handleMouse(int button,int state,int mousex,int mousey) {
                       write_logfile(logfile,(char *) "No Music loaded/found by internal loader.");
                     }
                   }
-                }
+                // }
               }
               /// reset mouse/key pos in vis_music_oversigt
               mknapnr = 0;
@@ -5915,9 +6398,6 @@ void handleMouse(int button,int state,int mousex,int mousey) {
           }
 
 
-
-          
-
           // tidal select play stuf + up / down buttons
           if ((vis_tidal_oversigt) || (do_show_tidal_search_oversigt)) {
             // ask play tidal.
@@ -5932,6 +6412,16 @@ void handleMouse(int button,int state,int mousex,int mousey) {
             // tidal search button
             if (id==5) {
               do_show_tidal_search_oversigt=!do_show_tidal_search_oversigt;
+              if (do_show_tidal_search_oversigt) {
+                tidal_oversigt.tidalIntroStarted=false;
+                tidal_oversigt.opdatere_tidal_oversigt(0);
+                printf("do_show_tidal_search_oversigt = true \n");
+              } else {
+                
+                tidal_oversigt.opdatere_tidal_oversigt(0);
+
+                printf("do_show_tidal_search_oversigt = false \n");
+              }
             }
             // down button
             if (id==DOWNKEY) {
@@ -6027,6 +6517,21 @@ void handleMouse(int button,int state,int mousex,int mousey) {
           //
           // if ((vis_stream_oversigt) && (streamoversigt.dragging==false)  && (streamoversigt.moved==false) && (streamoversigt.gettouchbutton==true)) {
 
+
+
+          // new search for stream oversigt (search for podcast)
+          /*
+          if ((vis_stream_oversigt) && (streamoversigt.moved==false)) {
+            if (keybuffer1.length()>0) {
+              streamoversigt.opdatere_stream_oversigt_search("b");
+              // streamoversigt.opdatere_stream_oversigt(temptxt,(char *)"");
+              // streamoversigt.update_search_podcast_stream_view();
+            }
+          }
+          */
+
+
+
           if (vis_stream_oversigt) {
             // set flags for play stream (check url)
             if (id>=100) printf("toplevel %d \n ",streamoversigt.toplevel);
@@ -6037,8 +6542,17 @@ void handleMouse(int button,int state,int mousex,int mousey) {
               sknapnr=id-99;
               streamoversigt.selected_icon_in_view=sknapnr;
             }
-          }
+            if (streamoversigt.type==3) {
+              if ((id-100>=0)) {
+                printf("start stream");
+                startstream=true;                                                                   // flag for starting the stream
+                do_play_stream=true;
+                sknapnr=id-99;
+                streamoversigt.selected_icon_in_view=sknapnr;
+              }
 
+            }
+          }
 
           if ((vis_stream_oversigt) && (streamoversigt.moved==false)) {
             if (id>=100) {
@@ -6049,18 +6563,21 @@ void handleMouse(int button,int state,int mousex,int mousey) {
                 strncpy(temptxt,streamoversigt.get_stream_name(id-100),200);
                 fprintf(stderr,"stream nr %d name %s \n ",id-1,temptxt);
 
+                /*
                 if ((streamoversigt.rss_search_podcast_string!="") && (strcmp(temptxt,"BACK")==0)) {
-                  // streamoversigt.opdatere_stream_oversigt(temptxt,(char *)"");
-                  // streamoversigt.update_search_podcast_stream_view();
+                  streamoversigt.opdatere_stream_oversigt((char *)"",(char *)"");
+                } else {
                   streamoversigt.rss_search_podcast_string="";
                   keybufferindex=0;
                   keybuffer[0]='\0';
                   streamoversigt.opdatere_stream_oversigt((char *)"",(char *)"");
                 }
+                */
+
                 streamoversigt.clean_stream_oversigt();
                 streamoversigt.opdatere_stream_oversigt(temptxt,(char *)"");
                 printf("Antal streams i oversigt streamoversigt %d \n",streamoversigt.streamantal());
-              } else if (streamoversigt.type!=1) {
+              } else if ((streamoversigt.type!=1) && (streamoversigt.type!=3)) {
                 // update
                 streamoversigt.clean_stream_oversigt();
                 streamoversigt.opdatere_stream_oversigt((char *) streamoversigt.get_stream_name(sknapnr-1),(char *) streamoversigt.get_stream_path(id-100));
@@ -6278,18 +6795,25 @@ void handleMouse(int button,int state,int mousex,int mousey) {
         do_zoom_stream_cover=false;
       }
       if ((vis_tidal_oversigt) && (ask_open_dir_or_play_tidal==false) && (state==GLUT_UP)) {
-        if (snd) do_zoom_tidal_cover=!do_zoom_tidal_cover;
+        if ((snd) && (radiooversigt.playing==true)) do_zoom_radio_cover=!do_zoom_radio_cover;
+        else if ((snd) && (musicoversigt.get_music_is_playing()==true)) do_zoom_music_cover=!do_zoom_music_cover;
+        else if (snd) do_zoom_tidal_cover=!do_zoom_tidal_cover;
       } else if ((vis_spotify_oversigt) && (state==GLUT_UP)) {
         do_zoom_spotify_cover=!do_zoom_spotify_cover;
       } else if ((vis_radio_oversigt) && (state==GLUT_UP)) {
-        if ((snd) && (radiooversigt.playing==true)) do_zoom_radio_cover=!do_zoom_radio_cover;
+        if ((snd) && (tidal_oversigt.tidal_is_playing==true)) do_zoom_tidal_cover=!do_zoom_tidal_cover;
+        else if ((snd) && (radiooversigt.playing==true)) do_zoom_radio_cover=!do_zoom_radio_cover;
+        else if ((snd) && (musicoversigt.get_music_is_playing()==true)) do_zoom_music_cover=!do_zoom_music_cover;
       } else if ((vis_music_oversigt) && (state==GLUT_UP)) {
         if (ask_open_dir_or_play_music==false) {
-          if (snd) do_zoom_music_cover=!do_zoom_music_cover;
+          if ((snd) && (tidal_oversigt.tidal_is_playing==true)) do_zoom_tidal_cover=!do_zoom_tidal_cover;
+          else if ((snd) && (radiooversigt.playing==true)) do_zoom_radio_cover=!do_zoom_radio_cover;
+          else if (snd) do_zoom_music_cover=!do_zoom_music_cover;
         } else ask_open_dir_or_play_music=false;
         // mknapnr=0;
       } else if ((vis_stream_oversigt) && (state==GLUT_UP)) {
         do_zoom_stream_cover=!do_zoom_stream_cover;
+        
       } else if ((tidal_oversigt.tidal_do_we_play()==true) && (vis_film_oversigt==false) && (vis_tv_oversigt==false) && (state==GLUT_UP)) {
         do_zoom_tidal_cover=!do_zoom_tidal_cover;
         printf("tidal_oversigt.tidal_do_we_play() = true \n");
@@ -6447,7 +6971,11 @@ void handleKeypress(unsigned char key, int x, int y) {
             );
             break;
     }
-    if (key==27) multi_editor=false;
+    if (key==27) {
+      multi_editor=false;
+      // textEditor.MoveHome();
+      textEditor.SetActive(false);
+    }
     if (key!=27) key=0;
   }
   // show tv guide as overlay over movie playing
@@ -6461,7 +6989,6 @@ void handleKeypress(unsigned char key, int x, int y) {
   }
 
   if (((do_show_setup_keys) && (key!=27)) || (key!=SOUNDUPKEY) && (key!=SOUNDDOWNKEY) && (key!=127) && (key!='S') && (key!='*') && (key!='U') && (key!=117) && (key!=optionmenukey) && (key!=13) && (key!=27) || ((vis_spotify_oversigt) && (key!='*') && (key!=13) && (key!=27)) || ((vis_tidal_oversigt) && (key!='*') && (key!=13) && (key!=27)) || ((vis_film_oversigt) && (key!=13) && (key!=27) && (key!=117)) || ((tidal_oversigt.do_setup_tidal_start_entry) && (key!=13) && (key!=27) && (key!=117)) || ((vis_radio_oversigt) && (key!='u') && (key!=optionmenukey) && (key!=27 && (key!=13)))) {
-
     if (do_show_setup_rss) {
       switch(rssstreamoversigt.setup_select_linie) {
         case 0: keybuffer1=rssstreamoversigt.get_stream_name_std(0+configrss_ofset);
@@ -6666,8 +7193,9 @@ void handleKeypress(unsigned char key, int x, int y) {
           keybufferindex++;
           keybuffer[keybufferindex]='\0';
           keybuffer1.push_back(key);
+          streamoversigt.type=3;
           streamoversigt.rss_search_podcast_string=keybuffer1;
-          streamoversigt.update_search_podcast_stream_view();
+          // streamoversigt.update_search_podcast_stream_view();
         }
       }
     }
@@ -6804,7 +7332,12 @@ void handleKeypress(unsigned char key, int x, int y) {
         }
         if (vis_stream_oversigt)  {
           streamoversigt.rss_search_podcast_string=keybuffer;
-          streamoversigt.update_search_podcast_stream_view();
+          if (streamoversigt.rss_search_podcast_string.length()>0) streamoversigt.type=3; 
+          else {
+            streamoversigt.type=0;
+            streamoversigt.opdatere_stream_oversigt((char *) "",(char *) "");
+          }
+          // streamoversigt.update_search_podcast_stream_view();
         }
         if (vis_tidal_oversigt) {
           if (keybufferindex>=0) playlistfilename[keybufferindex]=0;
@@ -6844,37 +7377,34 @@ void handleKeypress(unsigned char key, int x, int y) {
               //         break;
             }
           }
-        }
-        
-      }
-      // stream
-      if (vis_stream_oversigt) {
-        if (keybufferindex<80) {
-          if ((key!=13) && (key!=127)) {
-            if (key!=8) {  
-              keybuffer[keybufferindex]=key;
-              keybufferindex++;
-              keybuffer[keybufferindex]='\0';
-              keybuffer1.push_back(key);
-              streamoversigt.rss_search_podcast_string=keybuffer;
-              streamoversigt.update_search_podcast_stream_view();
-            }
-          }
-        }
+        }  
       }
 
-      if (do_show_setup_rss) {
+
+
+      if (do_show_setup_keys) {
+        if (key==13) {
+          std::string selected_filename;
+          if ((do_show_setup_select_linie % 2)==0)
+          selected_filename=select_exe_file();
+          if (selected_filename.length()>0) {
+            keybuffer1=selected_filename;
+          }
+        }
         if ((key!=13) && (key!=127)) {
           if (key!=8) {
-            // keybuffer[keybufferindex]=key;
+            keybuffer[keybufferindex]=key;
             keybufferindex++;
-            // keybuffer[keybufferindex]='\0';
+            keybuffer[keybufferindex]='\0';
             keybuffer1.push_back(key);
           }
           if (key==8) {
             if (keybuffer1.size()>0) keybuffer1.erase(keybuffer1.length()-1);
-          }
+          }        
         }
+      }
+
+      if (do_show_setup_rss) {
         switch(rssstreamoversigt.setup_select_linie) {
           case 0: rssstreamoversigt.set_stream_name(0+configrss_ofset,(char *) keybuffer1.c_str());
                   break;
@@ -6948,10 +7478,64 @@ void handleKeypress(unsigned char key, int x, int y) {
                   break;
           case 35:rssstreamoversigt.set_stream_url(17+configrss_ofset,(char *) keybuffer1.c_str());
                   break;
-          }
+        }
       }
       
-      
+      /*
+      if ((do_show_setup_keys) && (key>13)) {
+        keybuffer[keybufferindex]=key;
+        keybufferindex++;
+        keybuffer[keybufferindex]='\0';
+        keybuffer1.push_back(key);
+      }
+      */
+
+      if (do_show_setup_keys) {
+        switch(do_show_setup_select_linie) {
+          case 0: strcpy(configkeyslayout[0].cmdname,keybuffer1.c_str());
+                  break;
+          case 1: configkeyslayout[0].scrnr=atoi(keybuffer);
+                  break;
+          case 2: strcpy(configkeyslayout[1].cmdname,keybuffer1.c_str());
+                  break;
+          case 3: configkeyslayout[1].scrnr=atoi(keybuffer);
+                  break;
+          case 4: strcpy(configkeyslayout[2].cmdname,keybuffer1.c_str());
+                  break;
+          case 5: configkeyslayout[2].scrnr=atoi(keybuffer);
+                  break;
+          case 6: strcpy(configkeyslayout[3].cmdname,keybuffer1.c_str());
+                  break;
+          case 7: configkeyslayout[3].scrnr=atoi(keybuffer);
+                  break;
+          case 8: strcpy(configkeyslayout[4].cmdname,keybuffer1.c_str());
+                  break;
+          case 9: configkeyslayout[4].scrnr=atoi(keybuffer);
+                  break;
+          case 10: strcpy(configkeyslayout[5].cmdname,keybuffer1.c_str());
+                  break;
+          case 11: configkeyslayout[5].scrnr=atoi(keybuffer);
+                  break;
+          case 12: strcpy(configkeyslayout[6].cmdname,keybuffer1.c_str());
+                  break;
+          case 13: configkeyslayout[6].scrnr=atoi(keybuffer);
+                  break;
+          case 14: strcpy(configkeyslayout[7].cmdname,keybuffer1.c_str());
+                  break;
+          case 15: configkeyslayout[7].scrnr=atoi(keybuffer);
+                  break;
+          case 16: strcpy(configkeyslayout[8].cmdname,keybuffer1.c_str());
+                  break;
+          case 17: configkeyslayout[8].scrnr=atoi(keybuffer);
+                  break;
+          case 18: strcpy(configkeyslayout[9].cmdname,keybuffer1.c_str());
+                  break;
+          case 19: configkeyslayout[9].scrnr=atoi(keybuffer);
+                  break;
+        }
+      }
+
+
       if (do_show_setup_backend) {
         if ((key!=13) && (key!=127)) {
           if (key!=8) {
@@ -7010,6 +7594,18 @@ void handleKeypress(unsigned char key, int x, int y) {
         if (ask_open_dir_or_play) {
           if (key==32) {
             dirmusic.set_songaktiv(!(dirmusic.get_songaktiv(do_show_play_open_select_line+do_show_play_open_select_line_ofset)),do_show_play_open_select_line+do_show_play_open_select_line_ofset);
+          }
+        }
+
+        if (do_show_music_search_oversigt) {
+          if (key!=8) {
+            keybuffer[keybufferindex]=key;
+            keybufferindex++;
+            keybuffer[keybufferindex]='\0';       // else input key text in buffer
+            keybuffer1.push_back(key);
+          }
+          if (key==8) {
+            if (keybuffer1.size()>0) keybuffer1.erase(keybuffer1.length()-1);
           }
         }
       }
@@ -7225,55 +7821,7 @@ void handleKeypress(unsigned char key, int x, int y) {
         // setup window
         if (do_show_setup) {
           if (do_show_setup_sound) {
-              if (do_show_setup_select_linie==0) {
-                if (key==32) {
-                  if (soundsystem<numbersofsoundsystems-1) soundsystem++; else soundsystem=0;
-                  strcpy(keybuffer,avalible_device[soundsystem]);
-                  strcpy(configmythsoundsystem,avalible_device[soundsystem]);
-                } else strcpy(keybuffer,avalible_device[soundsystem]);
-              } else if (do_show_setup_select_linie==1) {
-                if (key==32) {
-                  if (strcmp(keybuffer,"HDMI")==0) {
-                    strcpy(keybuffer,"SPDIF");
-                    keybuffer1="SPDIF";
-                  } else if (strcmp(keybuffer,"SPDIF")==0) {
-                    strcpy(keybuffer,"STREAM");
-                    keybuffer1="STREAM";
-                  } else if (strcmp(keybuffer,"STREAM")==0) {
-                    strcpy(keybuffer,"HDMI");
-                    keybuffer1="HDMI";
-                  } else {
-                    strcpy(keybuffer,"STREAM");
-                    keybuffer1="STREAM";
-                  }
-                } else {
-                  strcpy(keybuffer,"DEFAULT");
-                  keybuffer1="DEFAULT";
-                }
-              } else if (do_show_setup_select_linie==2) {
-                if (key==32) {
-                  if (strcmp(keybuffer,"FMOD")==0) {
-                    strcpy(keybuffer,"SDL");
-                    keybuffer1="SDL";
-                  } else if (strcmp(keybuffer,"SDL")==0) {
-                    strcpy(keybuffer,"FMOD");
-                    keybuffer1="FMOD";
-                  } else {
-                    strcpy(keybuffer,"FMOD");
-                    keybuffer1="FMOD";
-                  }
-                } else {
-                  strcpy(keybuffer,"FMOD");
-                  keybuffer1="FMOD";
-                }
-              } else {
-                if (key!=13) {
-                  keybuffer[keybufferindex]=key;
-                  keybufferindex++;
-                  keybuffer[keybufferindex]='\0';	// else input key text in buffer
-                  keybuffer1.push_back(key);
-                }
-              }
+            //
           } else if (do_show_setup_screen) {
             if (do_show_setup_select_linie==0) {
               if (key==32) {		// space key
@@ -7443,14 +7991,6 @@ void handleKeypress(unsigned char key, int x, int y) {
                 if (tema>TEMA_ANTAL) tema=1;
               }
             }
-          } else if (do_show_setup_keys) {
-            if (key!=13) {
-              keybuffer[keybufferindex]=key;
-              keybufferindex++;
-              keybuffer[keybufferindex]='\0';	// else input key text in buffer
-              keybuffer1.push_back(key);
-            }
-            // rss editor
           } else if (do_show_setup_rss) {
             if (key!=13) {
               // keybuffer[keybufferindex]=key;
@@ -7550,7 +8090,7 @@ void handleKeypress(unsigned char key, int x, int y) {
           if (do_show_setup_sound) {
               switch(do_show_setup_select_linie) {
                   case 0:
-                    strcpy(configmythsoundsystem,keybuffer);
+                    strcpy(configmythsoundsystem,keybuffer1.c_str());
                     break;
                   case 1:
                     strcpy(configsoundoutport,keybuffer);
@@ -7599,7 +8139,7 @@ void handleKeypress(unsigned char key, int x, int y) {
                   strcpy(confighostname,keybuffer);
                   break;
                  case 1:
-                  strcpy(confighostip,keybuffer);
+                  // confighostip[0]=(char *) keybuffer;
                   break;
                  case 2:
                   strcpy(confighostwlanname,keybuffer);
@@ -7710,26 +8250,23 @@ void handleKeypress(unsigned char key, int x, int y) {
           }
         }
         if (do_show_setup_spotify) {
-            switch(do_show_setup_select_linie) {
-              case 0: strcpy(spotify_oversigt.spotify_client_id,keybuffer);
-                      break;
-              case 1: strcpy(spotify_oversigt.spotify_secret_id,keybuffer);
-                      break;
-            }
+          switch(do_show_setup_select_linie) {
+            case 0: strcpy(spotify_oversigt.spotify_client_id,keybuffer);
+                    break;
+            case 1: strcpy(spotify_oversigt.spotify_secret_id,keybuffer);
+                    break;
+          }
         }
-
         
         if (do_show_setup_tidal) {
-            switch(do_show_setup_select_linie) {
-              case 0: strcpy(tidal_oversigt.client_id,keybuffer);
-                      break;
-              case 1: tidal_oversigt.client_secret=keybuffer;
-                      break;
-            }
+          switch(do_show_setup_select_linie) {
+            case 0: strcpy(tidal_oversigt.client_id,keybuffer);
+                    break;
+            case 1: tidal_oversigt.client_secret=keybuffer;
+                    break;
+          }
         }
-
-
-         if (do_show_setup_torrent) {
+        if (do_show_setup_torrent) {
              switch(do_show_setup_select_linie) {
                case 0: if (strcmp(keybuffer,"Y")) torrent_downloader.trash_torrent=true; else torrent_downloader.trash_torrent=false;
                        break;
@@ -7739,50 +8276,8 @@ void handleKeypress(unsigned char key, int x, int y) {
                        break;
              }
          }
-         if (do_show_setup_keys) {
-            switch(do_show_setup_select_linie) {
-              case 0: strcpy(configkeyslayout[0].cmdname,keybuffer);
-                      break;
-              case 1: configkeyslayout[0].scrnr=atoi(keybuffer);
-                      break;
-              case 2: strcpy(configkeyslayout[1].cmdname,keybuffer);
-                      break;
-              case 3: configkeyslayout[1].scrnr=atoi(keybuffer);
-                      break;
-              case 4: strcpy(configkeyslayout[2].cmdname,keybuffer);
-                      break;
-              case 5: configkeyslayout[2].scrnr=atoi(keybuffer);
-                      break;
-              case 6: strcpy(configkeyslayout[3].cmdname,keybuffer);
-                      break;
-              case 7: configkeyslayout[3].scrnr=atoi(keybuffer);
-                      break;
-              case 8: strcpy(configkeyslayout[4].cmdname,keybuffer);
-                      break;
-              case 9: configkeyslayout[4].scrnr=atoi(keybuffer);
-                      break;
-              case 10: strcpy(configkeyslayout[5].cmdname,keybuffer);
-                      break;
-              case 11: configkeyslayout[5].scrnr=atoi(keybuffer);
-                      break;
-              case 12: strcpy(configkeyslayout[6].cmdname,keybuffer);
-                      break;
-              case 13: configkeyslayout[6].scrnr=atoi(keybuffer);
-                      break;
-              case 14: strcpy(configkeyslayout[7].cmdname,keybuffer);
-                      break;
-              case 15: configkeyslayout[7].scrnr=atoi(keybuffer);
-                      break;
-              case 16: strcpy(configkeyslayout[8].cmdname,keybuffer);
-                      break;
-              case 17: configkeyslayout[8].scrnr=atoi(keybuffer);
-                      break;
-              case 18: strcpy(configkeyslayout[9].cmdname,keybuffer);
-                      break;
-              case 19: configkeyslayout[9].scrnr=atoi(keybuffer);
-                      break;
-            }
-         } else if (do_show_videoplayer) {
+
+         if (do_show_videoplayer) {
             switch(do_show_setup_select_linie) {
                 case 0: strcpy(configdefaultplayer,keybuffer);
                         break;
@@ -7820,17 +8315,19 @@ void handleKeypress(unsigned char key, int x, int y) {
           save_ask_save_playlist=false;
           ask_save_playlist=false;
         }
-        if ((do_show_tidal_search_oversigt) && (tidal_oversigt.tidal_stop_loader_thread==false)) {
-          tidal_oversigt.tidal_stop_loader_thread=true;
+        if ((do_show_tidal_search_oversigt) && (tidal_oversigt.stopSearch==false)) {
+          // tidal_oversigt.tidal_stop_loader_thread=true;
+          tidal_oversigt.stopSearch = true;
           key=0;
         }
 
         if (vis_film_oversigt) {
           if (film_oversigt.film_is_playing) {
             film_oversigt.stopmovie();
-            // vis_film_oversigt=false;
-            key=0;
+            stopmovie=true;
             film_oversigt.film_is_playing=false;
+            HideMovieWindow();
+            key=0;
           }
         }
 
@@ -7950,8 +8447,9 @@ void handleKeypress(unsigned char key, int x, int y) {
           key=0;
         } else if ((do_show_torrent==false) && (vis_stream_oversigt)) {
           if (do_zoom_stream_cover) do_zoom_stream_cover=false;
-          else if (vis_stream_oversigt) {
-            vis_stream_or_movie_oversigt=true;
+          else {
+            // vis_stream_or_movie_oversigt=true;
+            vis_stream_or_movie_oversigt=false;
             vis_stream_oversigt=false;
           }
           key=0;
@@ -7976,7 +8474,7 @@ void handleKeypress(unsigned char key, int x, int y) {
           //spotify_oversigt.load_spotify_iconoversigt();
           //spotify_oversigt.set_search_loaded();                           // triger icon loader
           key=0;
-        } else if ((do_show_torrent==false) && (vis_tidal_oversigt) && (tidal_oversigt.tidal_stop_loader_thread==false)) {
+        } else if ((do_show_torrent==false) && (vis_tidal_oversigt) && (tidal_oversigt.stopSearch==false)) {
           ask_save_playlist=false;
           hent_tidal_search=false;
           vis_tidal_oversigt=false;
@@ -8048,10 +8546,14 @@ void handleKeypress(unsigned char key, int x, int y) {
           if (do_zoom_radio_cover) do_zoom_radio_cover=false;                           // show/hide music player info
           else {
             // opdate radiooverview (reset view)
-            write_logfile(logfile,(char *) "Load radioo overview.");
+            write_logfile(logfile,(char *) "Load radio overview.");
             radiooversigt.clean_radio_oversigt();
             radiooversigt.opdatere_radio_oversigt(0);
             radiooversigt.load_radio_stations_gfx();
+            radiooversigt.scrollPos=0;
+            radiooversigt.selected_icon_in_view = 1;
+            radio_key_selected = 1;
+            radio_select_iconnr = 1;
           }                
         }
         if (vis_film_oversigt) do_zoom_film_cover=!do_zoom_film_cover;             // film info
@@ -8156,7 +8658,10 @@ void handleKeypress(unsigned char key, int x, int y) {
           loading_tv_guide = true;
           do_update_xmltv = true;                                      // set update flag
           aktiv_tv_oversigt.get_dr_proguide(0);                                                                // get tv guide
+          aktiv_tv_oversigt.opdatere_tv_oversigt((char *) "localhost",(char *) "mythtv",(char *) "bimmer");
           tv_guide_firsttime_update = true;                                 // set update flag
+          do_update_xmltv_show = false;                                    // clear update flag
+          do_update_xmltv=false;                                           // clear update flag
         } else write_logfile(logfile,(char *) "Already updating tv guide.(running)");
         // Update rss stuf
         if (vis_stream_oversigt) {
@@ -8278,6 +8783,7 @@ void handleKeypress(unsigned char key, int x, int y) {
 
           // set save flag of playlist
           if (vis_tidal_oversigt) {
+            tidal_oversigt.stopSearch = false;    // fjern stop flag
             if (ask_save_playlist) {
               save_ask_save_playlist = true;        // set save flag
             }
@@ -8325,14 +8831,34 @@ void handleKeypress(unsigned char key, int x, int y) {
             }
           }
           // search podcast
-          if (vis_stream_oversigt) {
+          if ((vis_stream_oversigt) && (keybuffer1.length()==0)) {
             hent_stream_search = true;				   // start stream station search
             sknapnr=stream_select_iconnr;        // selected
             stream_key_selected=1;
             stream_select_iconnr=0;
-            
             do_play_stream=0;
           }
+          if (vis_stream_oversigt) {
+            if (streamoversigt.rss_search_podcast_string.length()>0) {
+              if (key==13) {
+                printf("Enter key presssed \n");
+                printf("Search for string in podcasts overview.\n");
+                // streamoversigt.update_search_podcast_stream_view();
+                streamoversigt.toplevel=false;
+                streamoversigt.opdatere_stream_oversigt_search(streamoversigt.rss_search_podcast_string);
+                // streamoversigt.rss_search_podcast_string="";
+                key=0;
+              }
+            }
+            if (streamoversigt.rss_search_podcast_string.length()==0) {
+              if (key==13) {
+                streamoversigt.type=0;
+                streamoversigt.toplevel=true;
+                streamoversigt.opdatere_stream_oversigt((char *) "",(char *) "");
+              }
+            }
+          }
+
           // search spotify
           #ifdef ENABLE_SPOTIFY
           if (vis_spotify_oversigt) {
@@ -8487,6 +9013,77 @@ void handleKeypress(unsigned char key, int x, int y) {
                 }
               }
             }
+
+
+            if (do_show_setup_wifi) {
+              if (key==13) {
+                key=0;
+                printf("Call connect to wifi network.\n");
+                if (do_show_setup_select_linie<wifinets.networks.size()) {
+                  wifinets.connect_to_wifinetwork_name=wifinets.networks.at(do_show_setup_select_linie).ssid;
+                  std::string connect_to_wifi_pass=wifinets.ask_wifi_pass(wifinets.connect_to_wifinetwork_name);
+                  if (!connect_to_wifi_pass.empty() && connect_to_wifi_pass.back() == '\n') {
+                    connect_to_wifi_pass.pop_back();
+                    if (!connect_to_wifi_pass.empty() && connect_to_wifi_pass.back() == '\r')
+                        connect_to_wifi_pass.pop_back();
+                  }
+                  if (connect_to_wifi_pass.length()>7) {
+                    wifinets.networks.at(do_show_setup_select_linie).ssid_password=connect_to_wifi_pass;
+
+                    /*
+                    int connected=wifinets.connectWifi(wifinets.connect_to_wifinetwork_name ,connect_to_wifi_pass);
+                    if (connected == 0) {
+                      // connected ok
+                      wifinets.active_wifinetwork_name=wifinets.networks.at(do_show_setup_select_linie).ssid;
+                      wifinets.save_wifi_networks_list();
+                    */
+                    std::thread t3(&wifinetdef::connect_to_selected_wifi_thread, &wifinets, connect_to_wifi_pass);
+                    t3.detach();
+                    do_show_setup_wifi=false;
+                    printf("Connected to wifi ssid '%s'\n",wifinets.active_wifinetwork_name.c_str());                   
+                    wifinets.active_wifinetwork_name="";
+                    wifinets.connect_to_wifinetwork_name="";
+                  } else {
+                    printf("Error connected to wifi ssid '%s' password is to short. min 8 charts long \n",wifinets.connect_to_wifinetwork_name.c_str());
+                  }
+                }
+              }
+            }
+
+            //
+            // screen setup
+            //
+            if (do_show_setup_screen) {              
+              std::string svar="";
+              if (do_show_setup_select_linie==0) {
+                svar=select_system_resolution();
+                svar.erase(std::remove(svar.begin(), svar.end(), '\n'), svar.end());
+                if (svar=="720p") screen_size=1;
+                else if (svar=="1080p") screen_size=3;
+                else if (svar=="4K") screen_size=4;
+
+              }
+              if (do_show_setup_select_linie==1) {
+                svar=select_language();
+                svar.erase(std::remove(svar.begin(), svar.end(), '\n'), svar.end());
+                if (svar=="English") configland=0;
+                else if (svar=="Dansk") configland=1;
+                else if (svar=="France") configland=2;
+                else if (svar=="Tysk") configland=3;
+                else if (svar=="Arabi") configland=4;
+                else configland=0;
+              }
+              if (do_show_setup_select_linie==2) {
+                svar=select_screen_timeout();
+                svar.erase(std::remove(svar.begin(), svar.end(), '\n'), svar.end());
+                
+              }
+              if (do_show_setup_select_linie==3) {
+                svar=select_screen_mode();
+                svar.erase(std::remove(svar.begin(), svar.end(), '\n'), svar.end());
+                if (svar=="Yes") full_screen=true; else full_screen=false;
+              }
+            }
           }
           if (vis_recorded_oversigt) {
             do_play_recorded_aktiv_nr=1;							// set play aktiv recorded program flag (bliver sat igang i draw)
@@ -8512,7 +9109,7 @@ void handleKeypress(unsigned char key, int x, int y) {
             }
           }
           // stream oversigt (icon valgt)
-          if ((vis_stream_oversigt) && (sknapnr>=0)){
+          if ((vis_stream_oversigt) && (sknapnr>=0) && (streamoversigt.type!=3)) {
             //if (debugmode) fprintf(stderr,"sknapnr %d  path_antal=%d type %d stream antal = %d \n",sknapnr,streamoversigt.get_stream_groupantal(sknapnr),streamoversigt.type,streamoversigt.streamantal());
             if (streamoversigt.type==0) {
               strncpy(temptxt,streamoversigt.get_stream_name(sknapnr),200);
@@ -8557,6 +9154,17 @@ void handleKeypress(unsigned char key, int x, int y) {
                 }
               }
             }
+            // play stream
+            if ((sknapnr>=0) && (do_play_stream)) {
+              if (strncmp(streamoversigt.get_stream_url(sknapnr),"mythflash",9)==0) {
+                startstream = true;                                                           // set stream play flag
+              } else {
+                startstream = true;
+              }
+            }
+          }
+          // spec type 3
+          if ((vis_stream_oversigt) && (streamoversigt.type==3)) {
             // play stream
             if ((sknapnr>=0) && (do_play_stream)) {
               if (strncmp(streamoversigt.get_stream_url(sknapnr),"mythflash",9)==0) {
@@ -8671,7 +9279,26 @@ void handleKeypress(unsigned char key, int x, int y) {
           } else configrss_ofset++;
           */
         }
-
+        //
+        // set sound output device from select_sound_output_device() call here.
+        //
+        if (do_show_setup_sound) {
+          std::string device_selected;
+          switch(do_show_setup_select_linie) {
+            case 0: device_selected=select_sound_output_device();
+                    if (device_selected.length()>0) {
+                      int ii=std::atoi(device_selected.c_str());
+                      if  (SetOutputDevice(sndsystem,ii)==true) {
+                        strcpy(configmythsoundsystem,fmod_system_view.fmod_outputdevices.at(ii).outputdevice_name.c_str());
+                        write_logfile(logfile,(char *) "Set fmod output device");
+                        write_logfile(logfile,(char *) configmythsoundsystem);
+                      }
+                      // set sound out device
+                    }
+                    break;
+            case 1: break;
+          }
+        }
 
         if (do_show_torrent) {
           printf("enter pressed\n ");
@@ -8738,7 +9365,47 @@ void handlespeckeypress(int key,int x,int y) {
     snumbersoficonline=8;                               // antal i stream/spotify oversigt
     tnumbersoficonline=8;                               // antal i tidal oversigt
     time_t nut;
-  
+
+    // shift + insert key (to get buffer from system)
+    const int modifiers = glutGetModifiers();
+    if (key == GLUT_KEY_INSERT && (modifiers & GLUT_ACTIVE_SHIFT)) {
+      if (do_show_tidal_search_oversigt || do_show_music_search_oversigt || do_show_setup_keys) {
+        printf("Shift + Insert trykket\n");
+        // gem tekst fra clipboard her.
+        keybuffer1 = getClipboardText();
+        strcpy(keybuffer,keybuffer1.c_str());
+        keybufferindex=keybuffer1.length();
+        if (keybufferindex>0) {
+          printf("buffer = %s \n",keybuffer1.c_str());
+        } else {
+          printf("buffer = "" \n");
+        }
+      }
+      if (do_show_music_search_oversigt) {
+        printf("Shift + Insert trykket\n");
+        // gem tekst fra clipboard her.
+        keybuffer1 = getClipboardText();
+        strcpy(keybuffer,keybuffer1.c_str());
+        keybufferindex=keybuffer1.length();
+        if (keybufferindex>0) {
+          printf("buffer = %s \n",keybuffer1.c_str());
+        } else {
+          printf("buffer = "" \n");
+        }
+      }
+      if (do_show_setup_torrent || do_show_setup_rss) {
+        printf("Shift + Insert trykket\n");
+        // gem tekst fra clipboard her.
+        keybuffer1 = getClipboardText();
+        strcpy(keybuffer,keybuffer1.c_str());
+        keybufferindex=keybuffer1.length();
+        if (keybufferindex>0) {
+          printf("buffer = %s \n",keybuffer1.c_str());
+        } else {
+          printf("buffer = "" \n");
+        }
+      }
+    }
 
     if ((multi_editor) && (textEditor.IsActive()==true)) {
       switch (key) {
@@ -8808,197 +9475,247 @@ void handlespeckeypress(int key,int x,int y) {
               }
               break;
       case 2: // F2 key
-              exit(2);
-              break;
-      case 3: // F3 key
-              do_show_torrent =! do_show_torrent;
-              break;
-      case 4: // F4 key
-              /*
               if (strlen(configkeyslayout[1].cmdname) > 0) {
                 // saveexitcommand(configkeyslayout[1]);
                 // doexitcommand();
                 do_system_call_with_timeout(configkeyslayout[1].cmdname, output, 2);
               } else {
-                tidal_oversigt.do_setup_tidal_start_entry = ! tidal_oversigt.do_setup_tidal_start_entry;
-                do_show_torrent = false;
+                exit(2);
               }
-              */
-              tidal_oversigt.do_setup_tidal_start_entry = ! tidal_oversigt.do_setup_tidal_start_entry;
+              break;
+      case 3: // F3 key
+              if (strlen(configkeyslayout[2].cmdname) > 0) {
+                // saveexitcommand(configkeyslayout[1]);
+                // doexitcommand();
+                do_system_call_with_timeout(configkeyslayout[2].cmdname, output, 2);
+              } else {
+                do_show_torrent =! do_show_torrent;
+              }
+              break;
+      case 4: // F4 key
+              if (strlen(configkeyslayout[3].cmdname) > 0) {
+                // saveexitcommand(configkeyslayout[1]);
+                // doexitcommand();
+                do_system_call_with_timeout(configkeyslayout[3].cmdname, output, 2);
+              } else {
+                tidal_oversigt.do_setup_tidal_start_entry = ! tidal_oversigt.do_setup_tidal_start_entry;
+              }
               break;
       case 5: // F5 key
+              if (strlen(configkeyslayout[4].cmdname) > 0) {
+                // saveexitcommand(configkeyslayout[1]);
+                // doexitcommand();
+                do_system_call_with_timeout(configkeyslayout[4].cmdname, output, 2);
+              }
               break;
       case 6: // F6 key
+              if (strlen(configkeyslayout[5].cmdname) > 0) {
+                // saveexitcommand(configkeyslayout[1]);
+                // doexitcommand();
+                do_system_call_with_timeout(configkeyslayout[5].cmdname, output, 2);
+              }
               break;
       case 7: // F7 key
+              if (strlen(configkeyslayout[6].cmdname) > 0) {
+                // saveexitcommand(configkeyslayout[1]);
+                // doexitcommand();
+                do_system_call_with_timeout(configkeyslayout[6].cmdname, output, 2);
+              }
               break;
       case 8: // F8 key
+              if (strlen(configkeyslayout[7].cmdname) > 0) {
+                // saveexitcommand(configkeyslayout[1]);
+                // doexitcommand();
+                do_system_call_with_timeout(configkeyslayout[7].cmdname, output, 2);
+              }
               break;
       case 9: // F9 key
+              if (strlen(configkeyslayout[8].cmdname) > 0) {
+                // saveexitcommand(configkeyslayout[1]);
+                // doexitcommand();
+                do_system_call_with_timeout(configkeyslayout[8].cmdname, output, 2);
+              }
               break;
       case 10: // F10 key
+              if (strlen(configkeyslayout[9].cmdname) > 0) {
+                // saveexitcommand(configkeyslayout[1]);
+                // doexitcommand();
+                do_system_call_with_timeout(configkeyslayout[9].cmdname, output, 2);
+              }
               break;
       case 11: // F11 key
+              if (strlen(configkeyslayout[10].cmdname) > 0) {
+                // saveexitcommand(configkeyslayout[1]);
+                // doexitcommand();
+                do_system_call_with_timeout(configkeyslayout[10].cmdname, output, 2);
+              }
               break;
       case 12:  // F12 key
+              if (strlen(configkeyslayout[11].cmdname) > 0) {
+                // saveexitcommand(configkeyslayout[1]);
+                // doexitcommand();
+                do_system_call_with_timeout(configkeyslayout[11].cmdname, output, 2);
+              }
               break;
       case 100:  // Left key
-              if ((vis_music_oversigt) && (!(ask_open_dir_or_play)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (music_key_selected>1) {
-                  music_key_selected--;
-                  music_select_iconnr--;
-                  musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view-1;
-                  if (musicoversigt.selected_icon_in_view<1) musicoversigt.selected_icon_in_view=1;
-                } else {
-                  if ((music_select_iconnr>0) && (_mangley>0)) {
-                      // _mangley-=MUSIC_CS;
-                      music_key_selected+=mnumbersoficonline-1;  // den viste på skærm af 1 til 20
-                      // musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view-7;
-                      music_select_iconnr--;                  	// den rigtige valgte af 1 til cd antal
-                      musicoversigt.onScroll(-11.25);
+              if (do_show_torrent==false) {
+                if ((vis_music_oversigt) && (!(ask_open_dir_or_play)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (music_key_selected>1) {
+                    music_key_selected--;
+                    music_select_iconnr--;
+                    musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view-1;
+                    if (musicoversigt.selected_icon_in_view<1) musicoversigt.selected_icon_in_view=1;
+                  } else {
+                    if ((music_select_iconnr>0) && (_mangley>0)) {
+                        // _mangley-=MUSIC_CS;
+                        music_key_selected+=mnumbersoficonline-1;  // den viste på skærm af 1 til 20
+                        // musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view-7;
+                        music_select_iconnr--;                  	// den rigtige valgte af 1 til cd antal
+                        musicoversigt.onScroll(-11.25);
+                    }
+                    musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view-1;
+                    if (musicoversigt.selected_icon_in_view<1) musicoversigt.selected_icon_in_view=1;
                   }
-                  musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view-1;
-                  if (musicoversigt.selected_icon_in_view<1) musicoversigt.selected_icon_in_view=1;
+                  // printf("music_select_iconnr=%d music_key_selected=%d selected_icon_in_view=%d \n",music_select_iconnr,music_key_selected,musicoversigt.selected_icon_in_view);
                 }
-                // printf("music_select_iconnr=%d music_key_selected=%d selected_icon_in_view=%d \n",music_select_iconnr,music_key_selected,musicoversigt.selected_icon_in_view);
-              }
 
 
-              if ((vis_spotify_oversigt) && (!(ask_open_dir_or_play_spotify)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (spotifyknapnr>1) {
-                  if (spotifyknapnr==1) {
+                if ((vis_spotify_oversigt) && (!(ask_open_dir_or_play_spotify)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (spotifyknapnr>1) {
+                    if (spotifyknapnr==1) {
+                      if (spotify_selected_startofset>0) {
+                        spotify_selected_startofset-=8;
+                        spotifyknapnr+=7;
+                      }
+                    }
+                    spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view-1;
+                    spotifyknapnr--;
+                    spotify_key_selected--;
+                    spotify_select_iconnr--;
+                  } else {
                     if (spotify_selected_startofset>0) {
                       spotify_selected_startofset-=8;
                       spotifyknapnr+=7;
+                      spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view-7;
                     }
                   }
                   spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view-1;
-                  spotifyknapnr--;
-                  spotify_key_selected--;
-                  spotify_select_iconnr--;
-                } else {
-                  if (spotify_selected_startofset>0) {
-                    spotify_selected_startofset-=8;
-                    spotifyknapnr+=7;
-                    spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view-7;
-                  }
+                  if (spotify_oversigt.selected_icon_in_view<=0) spotify_oversigt.selected_icon_in_view=1;
+                  // printf("selected_icon_in_view=%d\n",spotify_oversigt.selected_icon_in_view);
                 }
-                spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view-1;
-                if (spotify_oversigt.selected_icon_in_view<=0) spotify_oversigt.selected_icon_in_view=1;
-                // printf("selected_icon_in_view=%d\n",spotify_oversigt.selected_icon_in_view);
-              }
-              // tidal left
-              if ((vis_tidal_oversigt) && (!(ask_open_dir_or_play_tidal))) {
-                if (tidalknapnr>1) {
-                  if (tidalknapnr==1) {
+                // tidal left
+                if ((vis_tidal_oversigt) && (!(ask_open_dir_or_play_tidal))) {
+                  if (tidalknapnr>1) {
+                    if (tidalknapnr==1) {
+                      if (tidal_selected_startofset>0) {
+                        tidal_selected_startofset-=8;                                   // last line
+                        tidalknapnr+=8;
+                      }
+                    }
+                    tidalknapnr--;
+                    tidal_key_selected--;
+                    tidal_select_iconnr--;
+                  } else {
                     if (tidal_selected_startofset>0) {
-                      tidal_selected_startofset-=8;                                   // last line
+                      tidal_selected_startofset-=8;                                     // next line
                       tidalknapnr+=8;
+                    }                    
+                  }
+                  tidal_oversigt.selected_icon_in_view=tidal_oversigt.selected_icon_in_view-1;
+                  if (tidal_oversigt.selected_icon_in_view<=0) tidal_oversigt.selected_icon_in_view=1;
+                  // printf("selected_icon_in_view=%d\n",tidal_oversigt.selected_icon_in_view);
+                }
+
+                if ((vis_film_oversigt) && (film_oversigt.film_is_playing) && (aktiv_tv_oversigt.vis_tv_guide==false)) {
+                  // tilbage 10 sekunder
+                  film_oversigt.tilbage10sec();
+                  do_show_film_status_info=true;
+                  film_oversigt.film_fader=1.0f;
+                }
+
+                if ((vis_nyefilm_oversigt) && (film_oversigt.film_is_playing)) {
+                  film_oversigt.tilbage10sec();
+                  do_show_film_status_info=true;
+                  film_oversigt.film_fader=1.0f;
+                }
+
+
+                // film/movie left
+
+                if ((vis_film_oversigt) && (film_oversigt.film_is_playing==false) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (film_key_selected>1) {
+                    film_key_selected--;
+                    film_select_iconnr--;
+                  } else {
+                    if (film_select_iconnr>0) {
+                      // _fangley-=MOVIE_CS;
+                      film_key_selected+=fnumbersoficonline-1;	// den viste på skærm af 1 til 20
+                      film_select_iconnr--;			// den rigtige valgte af 1 til cd antal
+                      film_oversigt.onScroll(-11.25);
                     }
                   }
-                  tidalknapnr--;
-                  tidal_key_selected--;
-                  tidal_select_iconnr--;
-                } else {
-                  if (tidal_selected_startofset>0) {
-                    tidal_selected_startofset-=8;                                     // next line
-                    tidalknapnr+=8;
-                  }                    
+                  
+                  film_oversigt.selected_icon_in_view=film_oversigt.selected_icon_in_view-1;
+                  if (film_oversigt.selected_icon_in_view<=0) film_oversigt.selected_icon_in_view=1;
+                  // printf("selected_icon_in_view=%d\n",film_oversigt.selected_icon_in_view);
                 }
-                tidal_oversigt.selected_icon_in_view=tidal_oversigt.selected_icon_in_view-1;
-                if (tidal_oversigt.selected_icon_in_view<=0) tidal_oversigt.selected_icon_in_view=1;
-                // printf("selected_icon_in_view=%d\n",tidal_oversigt.selected_icon_in_view);
-              }
-
-              if ((vis_film_oversigt) && (film_oversigt.film_is_playing) && (aktiv_tv_oversigt.vis_tv_guide==false)) {
-                // tilbage 10 sekunder
-                film_oversigt.tilbage10sec();
-                do_show_film_status_info=true;
-                film_oversigt.film_fader=1.0f;
-              }
-
-              if ((vis_nyefilm_oversigt) && (film_oversigt.film_is_playing)) {
-                film_oversigt.tilbage10sec();
-                do_show_film_status_info=true;
-                film_oversigt.film_fader=1.0f;
-              }
 
 
-              // film/movie left
-
-              if ((vis_film_oversigt) && (film_oversigt.film_is_playing==false) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (film_key_selected>1) {
-                  film_key_selected--;
-                  film_select_iconnr--;
-                } else {
-                  if (film_select_iconnr>0) {
-                    // _fangley-=MOVIE_CS;
-                    film_key_selected+=fnumbersoficonline-1;	// den viste på skærm af 1 til 20
-                    film_select_iconnr--;			// den rigtige valgte af 1 til cd antal
-                    film_oversigt.onScroll(-11.25);
+                if ((vis_recorded_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (visvalgtnrtype==1) visvalgtnrtype=2;
+                  else if (visvalgtnrtype==2) visvalgtnrtype=1;
+                }
+                if ((vis_radio_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (radio_key_selected>1) {
+                    radio_key_selected--;
+                    radio_select_iconnr--;
+                    radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view-1;
+                  } else {
+                    if (radio_select_iconnr>0) {
+                      
+                      radio_key_selected+=rnumbersoficonline-1;	// den viste på skærm af 1 til 20
+                      radio_select_iconnr--;			// den rigtige valgte af 1 til cd antal
+                      radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view-7;
+                      radiooversigt.onScroll(-11.25);
+                    }
+                  }
+                  // printf("radio_select_iconnr=%d radio_key_selected=%d selected_icon_in_view=%d \n",radio_select_iconnr,radio_key_selected,radiooversigt.selected_icon_in_view);
+                }
+                // left key.
+                if ((vis_stream_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (stream_key_selected>1) {
+                    stream_key_selected--;
+                      stream_select_iconnr--;
+                  } else {
+                    if (stream_select_iconnr>0) {
+                      
+                      stream_key_selected+=snumbersoficonline-1;	// den viste på skærm af 1 til 20
+                        stream_select_iconnr--;			                // den rigtige valgte af 1 til cd antal
+                    }
+                  }
+                  if (stream_select_iconnr>0) stream_select_iconnr--;
+                  streamoversigt.selected_icon_in_view=streamoversigt.selected_icon_in_view-1;
+                  if (streamoversigt.selected_icon_in_view<=0) streamoversigt.selected_icon_in_view=1;
+                }
+                // left key
+                // if indside tv overoview
+                // normal tv overview select last channel
+                if (((vis_tv_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) || (aktiv_tv_oversigt.vis_tv_guide)) {
+                  // Normal view
+                  if (!(do_show_tvgraber)) {
+                    if ((tvvisvalgtnrtype==1) && (tvsubvalgtrecordnr>0)) {
+                      tvsubvalgtrecordnr--;
+                      // tvsubvalgtrecordnr=aktiv_tv_oversigt.findguidetvtidspunkt(tvvalgtrecordnr,aktiv_tv_oversigt.hentprgstartklint(tvvalgtrecordnr+1,tvsubvalgtrecordnr));
+                    }
                   }
                 }
-                
-                film_oversigt.selected_icon_in_view=film_oversigt.selected_icon_in_view-1;
-                if (film_oversigt.selected_icon_in_view<=0) film_oversigt.selected_icon_in_view=1;
-                // printf("selected_icon_in_view=%d\n",film_oversigt.selected_icon_in_view);
-              }
-
-
-              if ((vis_recorded_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (visvalgtnrtype==1) visvalgtnrtype=2;
-                else if (visvalgtnrtype==2) visvalgtnrtype=1;
-              }
-              if ((vis_radio_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (radio_key_selected>1) {
-                  radio_key_selected--;
-                  radio_select_iconnr--;
-                  radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view-1;
-                } else {
-                  if (radio_select_iconnr>0) {
-                    
-                    radio_key_selected+=rnumbersoficonline-1;	// den viste på skærm af 1 til 20
-                    radio_select_iconnr--;			// den rigtige valgte af 1 til cd antal
-                    radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view-7;
-                    radiooversigt.onScroll(-11.25);
-                  }
+                if (do_show_tvgraber) {
+                  aktiv_tv_oversigt.edit_mode = false;
+                  channel_list.channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=false;
+                  // first reset all other
+                  // for(int i=0;i<MAXCHANNEL_ANTAL-1;i++) channel_list[i].changeordernr=false;
+                  // channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=false;
                 }
-                // printf("radio_select_iconnr=%d radio_key_selected=%d selected_icon_in_view=%d \n",radio_select_iconnr,radio_key_selected,radiooversigt.selected_icon_in_view);
-              }
-              // left key.
-              if ((vis_stream_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (stream_key_selected>1) {
-                  stream_key_selected--;
-                    stream_select_iconnr--;
-                } else {
-                  if (stream_select_iconnr>0) {
-                    
-                    stream_key_selected+=snumbersoficonline-1;	// den viste på skærm af 1 til 20
-                      stream_select_iconnr--;			                // den rigtige valgte af 1 til cd antal
-                  }
-                }
-                if (stream_select_iconnr>0) stream_select_iconnr--;
-                streamoversigt.selected_icon_in_view=streamoversigt.selected_icon_in_view-1;
-                if (streamoversigt.selected_icon_in_view<=0) streamoversigt.selected_icon_in_view=1;
-              }
-              // left key
-              // if indside tv overoview
-              // normal tv overview select last channel
-              if (((vis_tv_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) || (aktiv_tv_oversigt.vis_tv_guide)) {
-                // Normal view
-                if (!(do_show_tvgraber)) {
-                  if ((tvvisvalgtnrtype==1) && (tvsubvalgtrecordnr>0)) {
-                    tvsubvalgtrecordnr--;
-                    // tvsubvalgtrecordnr=aktiv_tv_oversigt.findguidetvtidspunkt(tvvalgtrecordnr,aktiv_tv_oversigt.hentprgstartklint(tvvalgtrecordnr+1,tvsubvalgtrecordnr));
-                  }
-                }
-              }
-              if (do_show_tvgraber) {
-                aktiv_tv_oversigt.edit_mode = false;
-                channel_list.channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=false;
-                // first reset all other
-                // for(int i=0;i<MAXCHANNEL_ANTAL-1;i++) channel_list[i].changeordernr=false;
-                // channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=false;
               }
               /*
               if ((do_show_setup) && (do_show_tvgraber)) {
@@ -9007,79 +9724,102 @@ void handlespeckeypress(int key,int x,int y) {
               */
               break;  
       case 102: // Right key
-              if ((vis_music_oversigt) && (!(ask_open_dir_or_play)) && (music_select_iconnr<musicoversigt_antal) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if ((music_key_selected % (mnumbersoficonline*4)==0) || ((music_select_iconnr==((mnumbersoficonline*4)-1)) && (music_key_selected % mnumbersoficonline==0))) {
-                  // _spangley+=MUSIC_CS;
-                  music_key_selected-=mnumbersoficonline;			// den viste på skærm af 1 til 20
-                  musicoversigt.onScroll(+11.25);
-                  musicoversigt.selected_icon_in_view=40-7;
-                  music_select_iconnr++;	                 		// den rigtige valgte af 1 til cd antal
-                  musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view+1;
-                } else {
-                  music_select_iconnr++;			                // den rigtige valgte af 1 til cd antal
-                  musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view+1;
+              if (do_show_torrent==false) {
+                if ((vis_music_oversigt) && (!(ask_open_dir_or_play)) && (music_select_iconnr<musicoversigt_antal) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if ((music_key_selected % (mnumbersoficonline*4)==0) || ((music_select_iconnr==((mnumbersoficonline*4)-1)) && (music_key_selected % mnumbersoficonline==0))) {
+                    // _spangley+=MUSIC_CS;
+                    music_key_selected-=mnumbersoficonline;			// den viste på skærm af 1 til 20
+                    musicoversigt.onScroll(+11.25);
+                    musicoversigt.selected_icon_in_view=40-7;
+                    music_select_iconnr++;	                 		// den rigtige valgte af 1 til cd antal
+                    musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view+1;
+                  } else {
+                    music_select_iconnr++;			                // den rigtige valgte af 1 til cd antal
+                    musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view+1;
+                  }
+                  music_key_selected++;
                 }
-                music_key_selected++;
-              }
 
-              if ((vis_spotify_oversigt) && (!(ask_open_dir_or_play_spotify)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (do_show_spotify_search_oversigt==false) {
-                  if ((spotifyknapnr+spotify_selected_startofset)<spotify_oversigt.antal_spotify_streams()+1) {
-                    if (spotifyknapnr+1>40) {
+                if ((vis_spotify_oversigt) && (!(ask_open_dir_or_play_spotify)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (do_show_spotify_search_oversigt==false) {
+                    if ((spotifyknapnr+spotify_selected_startofset)<spotify_oversigt.antal_spotify_streams()+1) {
+                      if (spotifyknapnr+1>40) {
 
-                      if (spotify_oversigt.selected_icon_in_view==40) {
-                        spotify_oversigt.onScroll(+11.25);
-                        spotify_oversigt.selected_icon_in_view=40-7;
+                        if (spotify_oversigt.selected_icon_in_view==40) {
+                          spotify_oversigt.onScroll(+11.25);
+                          spotify_oversigt.selected_icon_in_view=40-7;
+                        }
+
+                        spotify_selected_startofset+=8;
+                        spotifyknapnr-=(spotify_selected_startofset-1);
+                      } else {
+                        spotifyknapnr++;
+                        spotify_key_selected++;
+                        spotify_select_iconnr++;
+                        spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view+1;
                       }
-
-                      spotify_selected_startofset+=8;
-                      spotifyknapnr-=(spotify_selected_startofset-1);
-                    } else {
-                      spotifyknapnr++;
-                      spotify_key_selected++;
-                      spotify_select_iconnr++;
-                      spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view+1;
+                    }
+                  }
+                  // spotify online search
+                  // key right
+                  if (do_show_spotify_search_oversigt) {
+                    if ((spotifyknapnr+spotify_selected_startofset)<spotify_oversigt.antal_spotify_streams()+1) {
+                      if (spotifyknapnr+1>32) {
+                        spotify_selected_startofset+=8;
+                        spotifyknapnr-=(spotify_selected_startofset-1);
+                      } else {
+                        spotifyknapnr++;
+                        spotify_key_selected++;
+                        spotify_select_iconnr++;
+                        spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view+1;
+                      }
                     }
                   }
                 }
-                // spotify online search
-                // key right
-                if (do_show_spotify_search_oversigt) {
-                  if ((spotifyknapnr+spotify_selected_startofset)<spotify_oversigt.antal_spotify_streams()+1) {
-                    if (spotifyknapnr+1>32) {
-                      spotify_selected_startofset+=8;
-                      spotifyknapnr-=(spotify_selected_startofset-1);
-                    } else {
-                      spotifyknapnr++;
-                      spotify_key_selected++;
-                      spotify_select_iconnr++;
-                      spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view+1;
+
+                if ((vis_tidal_oversigt) && (!(ask_open_dir_or_play_tidal)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (do_show_tidal_search_oversigt==false) {
+                    if ((tidalknapnr+tidal_selected_startofset)<tidal_oversigt.streamantal()) {
+                      /*
+                      if (tidal_select_iconnr+1>40) {
+                        tidal_selected_startofset+=8;                                   // last line
+                        tidalknapnr+=1;
+                        // tidalknapnr-=(tidal_selected_startofset-1);
+                      } else {
+                        tidalknapnr++;
+                        tidal_key_selected++;
+                        tidal_select_iconnr++;
+                      }
+                      */
+
+                      // scroll view if needed
+                      if (tidal_oversigt.selected_icon_in_view==40) {
+                        tidal_oversigt.onScroll(+11.25);
+                        tidal_oversigt.selected_icon_in_view=40-7;
+                        tidal_selected_startofset+=8;                                   // last line
+                        tidalknapnr+=1;
+                      } else {
+                        tidalknapnr++;
+                        tidal_key_selected++;
+                        tidal_select_iconnr++;
+                        tidal_oversigt.selected_icon_in_view=tidal_oversigt.selected_icon_in_view+1;
+                      }
                     }
                   }
                 }
-              }
 
-              if ((vis_tidal_oversigt) && (!(ask_open_dir_or_play_tidal)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (do_show_tidal_search_oversigt==false) {
-                  if ((tidalknapnr+tidal_selected_startofset)<tidal_oversigt.streamantal()) {
-                    /*
-                    if (tidal_select_iconnr+1>40) {
-                      tidal_selected_startofset+=8;                                   // last line
-                      tidalknapnr+=1;
-                      // tidalknapnr-=(tidal_selected_startofset-1);
-                    } else {
-                      tidalknapnr++;
-                      tidal_key_selected++;
-                      tidal_select_iconnr++;
-                    }
-                    */
 
-                    // scroll view if needed
-                    if (tidal_oversigt.selected_icon_in_view==40) {
-                      tidal_oversigt.onScroll(+11.25);
-                      tidal_oversigt.selected_icon_in_view=40-7;
-                      tidal_selected_startofset+=8;                                   // last line
-                      tidalknapnr+=1;
+                if (do_show_tidal_search_oversigt) {
+                  if ((tidalknapnr+tidal_selected_startofset)<tidal_oversigt.streamantal()+1) {
+                    if (tidalknapnr+1>32) {
+                      tidal_selected_startofset+=8;
+                      tidalknapnr-=(tidal_selected_startofset-1);
+                      if (tidal_oversigt.selected_icon_in_view==32) {
+                        tidal_oversigt.onScroll(+11.25);
+                        // tidal_oversigt.selected_icon_in_view=32-7;
+                        tidal_selected_startofset+=8;                                   // last line
+                        tidalknapnr+=1;
+                      }
                     } else {
                       tidalknapnr++;
                       tidal_key_selected++;
@@ -9088,156 +9828,134 @@ void handlespeckeypress(int key,int x,int y) {
                     }
                   }
                 }
-              }
+              
+                if ((vis_film_oversigt) && (film_oversigt.film_is_playing) && (aktiv_tv_oversigt.vis_tv_guide==false)) {
+                  // frem 10 sekunder
+                  film_oversigt.frem10sec();
+                  do_show_film_status_info=true;
+                  film_oversigt.film_fader=1.0f;
+                }
+
+                if ((vis_nyefilm_oversigt) && (film_oversigt.film_is_playing)) {
+                  film_oversigt.frem10sec();
+                  do_show_film_status_info=true;
+                  film_oversigt.film_fader=1.0f;
+                }
 
 
-              if (do_show_tidal_search_oversigt) {
-                if ((tidalknapnr+tidal_selected_startofset)<tidal_oversigt.streamantal()+1) {
-                  if (tidalknapnr+1>32) {
-                    tidal_selected_startofset+=8;
-                    tidalknapnr-=(tidal_selected_startofset-1);
-                    if (tidal_oversigt.selected_icon_in_view==32) {
-                      tidal_oversigt.onScroll(+11.25);
-                      // tidal_oversigt.selected_icon_in_view=32-7;
-                      tidal_selected_startofset+=8;                                   // last line
-                      tidalknapnr+=1;
+                if ((vis_film_oversigt) && (film_oversigt.film_is_playing==false) && (aktiv_tv_oversigt.vis_tv_guide==false) && ((int unsigned) (film_select_iconnr+1)<film_oversigt.filmoversigt.size()-1) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if ((film_key_selected % (mnumbersoficonline*4)==0) || ((film_select_iconnr==14) && (film_key_selected % mnumbersoficonline==0))) {
+                    int aaaa=film_oversigt.filmoversigt.size();
+                    // _fangley+=MOVIE_CS;
+                    film_key_selected-=mnumbersoficonline;	// den viste på skærm af 1 til 20
+                    film_select_iconnr++;			              // den rigtige valgte af 1 til film antal
+                  } else {
+                    film_select_iconnr++;			              // den rigtige valgte af 1 til film antal
+                  }
+                  film_key_selected++;
+                  film_oversigt.selected_icon_in_view=film_oversigt.selected_icon_in_view+1;
+                  if (film_oversigt.selected_icon_in_view>=40) {
+                    film_oversigt.onScroll(+11.25);
+                  }
+                }
+
+
+                if ((vis_recorded_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (visvalgtnrtype==1) visvalgtnrtype=2;
+                  else if (visvalgtnrtype==2) visvalgtnrtype=1;
+                }
+
+
+                // radio
+                // key right              
+                if ((vis_radio_oversigt)  && (radio_select_iconnr<radiooversigt.radioantal()) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if ((radio_key_selected % (rnumbersoficonline*3)==0) || ((radio_select_iconnr==19) && (radio_key_selected % rnumbersoficonline==0))) {
+                    
+                    radio_key_selected-=rnumbersoficonline;	// den viste på skærm af 1 til 20
+                    radio_select_iconnr++;			// den rigtige valgte af 1 til cd antal
+                  } else {
+                    radio_select_iconnr++;			// den rigtige valgte af 1 til cd antal
+                  }
+                  if (radiooversigt.selected_icon_in_view>=40) {
+                    radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view+1;
+                    radiooversigt.onScroll(+11.25);
+                  } else {
+                    radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view+1;
+                  }
+                  radio_key_selected++;
+                }
+                
+                // Podcast
+                // key right
+                if (vis_stream_oversigt) {
+                  // normal
+                  if (rss_search_podcast_string=="") {
+                    if ((stream_select_iconnr<streamoversigt.antalstreams()) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                      // er vi på første skærm ingen scroll
+                      // så scroll
+                      if ((stream_key_selected % (snumbersoficonline*5)==0) || ((stream_select_iconnr==19) && (stream_key_selected % snumbersoficonline==0))) {
+                        // ikke max
+                        if ((stream_select_iconnr+1)<streamoversigt.antal_rss_streams()) {
+                          
+                          stream_key_selected-=snumbersoficonline;	// den viste på skærm af 1 til 20
+                          stream_select_iconnr++;			// den rigtige valgte af 1 til stream antal
+                          streamoversigt.onScroll(+11.25);
+                        }
+                      } else {
+                        int ant=streamoversigt.antal_rss_streams();
+                        int ant2=streamoversigt.antalstreams();
+                        if (stream_select_iconnr+1<ant2) {
+                          stream_select_iconnr++;			// den rigtige valgte af 1 til cd antal
+                          stream_key_selected++;
+                        }
+                      }
+                      streamoversigt.selected_icon_in_view=streamoversigt.selected_icon_in_view+1;
+                      // printf("stream_select_iconnr=%d stream_key_selected=%d selected_icon_in_view=%d \n",stream_select_iconnr,stream_key_selected,streamoversigt.selected_icon_in_view);
+
                     }
                   } else {
-                    tidalknapnr++;
-                    tidal_key_selected++;
-                    tidal_select_iconnr++;
-                    tidal_oversigt.selected_icon_in_view=tidal_oversigt.selected_icon_in_view+1;
-                  }
-                }
-              }
-            
-              if ((vis_film_oversigt) && (film_oversigt.film_is_playing) && (aktiv_tv_oversigt.vis_tv_guide==false)) {
-                // frem 10 sekunder
-                film_oversigt.frem10sec();
-                do_show_film_status_info=true;
-                film_oversigt.film_fader=1.0f;
-              }
-
-              if ((vis_nyefilm_oversigt) && (film_oversigt.film_is_playing)) {
-                film_oversigt.frem10sec();
-                do_show_film_status_info=true;
-                film_oversigt.film_fader=1.0f;
-              }
-
-
-              if ((vis_film_oversigt) && (film_oversigt.film_is_playing==false) && (aktiv_tv_oversigt.vis_tv_guide==false) && ((int unsigned) (film_select_iconnr+1)<film_oversigt.filmoversigt.size()-1) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if ((film_key_selected % (mnumbersoficonline*4)==0) || ((film_select_iconnr==14) && (film_key_selected % mnumbersoficonline==0))) {
-                  int aaaa=film_oversigt.filmoversigt.size();
-                  // _fangley+=MOVIE_CS;
-                  film_key_selected-=mnumbersoficonline;	// den viste på skærm af 1 til 20
-                  film_select_iconnr++;			              // den rigtige valgte af 1 til film antal
-                } else {
-                  film_select_iconnr++;			              // den rigtige valgte af 1 til film antal
-                }
-                film_key_selected++;
-                film_oversigt.selected_icon_in_view=film_oversigt.selected_icon_in_view+1;
-                if (film_oversigt.selected_icon_in_view>=40) {
-                  film_oversigt.onScroll(+11.25);
-                }
-              }
-
-
-              if ((vis_recorded_oversigt) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (visvalgtnrtype==1) visvalgtnrtype=2;
-                else if (visvalgtnrtype==2) visvalgtnrtype=1;
-              }
-
-
-              // radio
-              // key right              
-              if ((vis_radio_oversigt)  && (radio_select_iconnr<radiooversigt.radioantal()) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if ((radio_key_selected % (rnumbersoficonline*3)==0) || ((radio_select_iconnr==19) && (radio_key_selected % rnumbersoficonline==0))) {
-                  
-                  radio_key_selected-=rnumbersoficonline;	// den viste på skærm af 1 til 20
-                  radio_select_iconnr++;			// den rigtige valgte af 1 til cd antal
-                } else {
-                  radio_select_iconnr++;			// den rigtige valgte af 1 til cd antal
-                }
-                if (radiooversigt.selected_icon_in_view>=40) {
-                  radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view+1;
-                  radiooversigt.onScroll(+11.25);
-                } else {
-                  radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view+1;
-                }
-                radio_key_selected++;
-              }
-              
-              // Podcast
-              // key right
-              if (vis_stream_oversigt) {
-                // normal
-                if (rss_search_podcast_string=="") {
-                  if ((stream_select_iconnr<streamoversigt.antalstreams()) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                    // er vi på første skærm ingen scroll
-                    // så scroll
-                    if ((stream_key_selected % (snumbersoficonline*5)==0) || ((stream_select_iconnr==19) && (stream_key_selected % snumbersoficonline==0))) {
-                      // ikke max
-                      if ((stream_select_iconnr+1)<streamoversigt.antal_rss_streams()) {
-                        
-                        stream_key_selected-=snumbersoficonline;	// den viste på skærm af 1 til 20
-                        stream_select_iconnr++;			// den rigtige valgte af 1 til stream antal
-                        streamoversigt.onScroll(+11.25);
-                      }
-                    } else {
-                      int ant=streamoversigt.antal_rss_streams();
-                      int ant2=streamoversigt.antalstreams();
-                      if (stream_select_iconnr+1<ant2) {
-                        stream_select_iconnr++;			// den rigtige valgte af 1 til cd antal
-                        stream_key_selected++;
-                      }
-                    }
-                    streamoversigt.selected_icon_in_view=streamoversigt.selected_icon_in_view+1;
-                    // printf("stream_select_iconnr=%d stream_key_selected=%d selected_icon_in_view=%d \n",stream_select_iconnr,stream_key_selected,streamoversigt.selected_icon_in_view);
-
-                  }
-                } else {
-                  // search podcast list
-                  if ((stream_select_iconnr<streamoversigt.FeedCatalog_search_antalstreams()) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                    // er vi på første skærm ingen scroll
-                    // så scroll
-                    if ((stream_key_selected % (snumbersoficonline*5)==0) || ((stream_select_iconnr==19) && (stream_key_selected % snumbersoficonline==0))) {
-                      // ikke max
-                      if ((stream_select_iconnr+1)<streamoversigt.FeedCatalog_search_antalstreams()) {
-                        
-                        stream_key_selected-=snumbersoficonline;	// den viste på skærm af 1 til 20
-                        stream_select_iconnr++;			// den rigtige valgte af 1 til stream antal
-                      }
-                    } else {
-                      int ant=streamoversigt.FeedCatalog_search_antalstreams();
-                      if (stream_select_iconnr+1<ant) {
-                        stream_select_iconnr++;			// den rigtige valgte af 1 til cd antal
-                        stream_key_selected++;
+                    // search podcast list
+                    if ((stream_select_iconnr<streamoversigt.FeedCatalog_search_antalstreams()) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                      // er vi på første skærm ingen scroll
+                      // så scroll
+                      if ((stream_key_selected % (snumbersoficonline*5)==0) || ((stream_select_iconnr==19) && (stream_key_selected % snumbersoficonline==0))) {
+                        // ikke max
+                        if ((stream_select_iconnr+1)<streamoversigt.FeedCatalog_search_antalstreams()) {
+                          
+                          stream_key_selected-=snumbersoficonline;	// den viste på skærm af 1 til 20
+                          stream_select_iconnr++;			// den rigtige valgte af 1 til stream antal
+                        }
+                      } else {
+                        int ant=streamoversigt.FeedCatalog_search_antalstreams();
+                        if (stream_select_iconnr+1<ant) {
+                          stream_select_iconnr++;			// den rigtige valgte af 1 til cd antal
+                          stream_key_selected++;
+                        }
                       }
                     }
                   }
                 }
-              }
 
-              if ((vis_tv_oversigt) || (aktiv_tv_oversigt.vis_tv_guide)) {
-                // Normal view
-                if (!(do_show_tvgraber)) {
-                  if ((tvvisvalgtnrtype==1) && (tvsubvalgtrecordnr<aktiv_tv_oversigt.tvkanaler[tvvalgtrecordnr].programs.size())) {
-                    // tvvalgtrecordnr++;
-                    tvsubvalgtrecordnr++;
-                    
-                    // tvsubvalgtrecordnr=aktiv_tv_oversigt.findguidetvtidspunkt(tvvalgtrecordnr,aktiv_tv_oversigt.hentprgstartklint(tvvalgtrecordnr+1,tvsubvalgtrecordnr));
+                if ((vis_tv_oversigt) || (aktiv_tv_oversigt.vis_tv_guide)) {
+                  // Normal view
+                  if (!(do_show_tvgraber)) {
+                    if ((tvvisvalgtnrtype==1) && (tvsubvalgtrecordnr<aktiv_tv_oversigt.tvkanaler[tvvalgtrecordnr].programs.size())) {
+                      // tvvalgtrecordnr++;
+                      tvsubvalgtrecordnr++;
+                      
+                      // tvsubvalgtrecordnr=aktiv_tv_oversigt.findguidetvtidspunkt(tvvalgtrecordnr,aktiv_tv_oversigt.hentprgstartklint(tvvalgtrecordnr+1,tvsubvalgtrecordnr));
+                    }
+                    // Show tv graber setup vibreak;ew over tv_oversigt
                   }
-                  // Show tv graber setup vibreak;ew over tv_oversigt
+                }
+                if (do_show_tvgraber) {
+                  aktiv_tv_oversigt.edit_mode = true;
+                  channel_list.channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=true;
+                  // first reset all other
+                  // for(int i=0;i<MAXCHANNEL_ANTAL-1;i++) channel_list[i].changeordernr=false;
+                  // channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=false;
                 }
               }
-              if (do_show_tvgraber) {
-                aktiv_tv_oversigt.edit_mode = true;
-                channel_list.channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=true;
-                // first reset all other
-                // for(int i=0;i<MAXCHANNEL_ANTAL-1;i++) channel_list[i].changeordernr=false;
-                // channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset].changeordernr=false;
-              }
-
               break;
       case 103: // key down
               if (do_show_torrent==false) {
@@ -9265,241 +9983,251 @@ void handlespeckeypress(int key,int x,int y) {
                   } else {
                     musicoversigt.selected_icon_in_view=musicoversigt.selected_icon_in_view+8;
                   }
-                }
-              }
-
-              if ((vis_spotify_oversigt) && (!(ask_open_dir_or_play_spotify)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                // select device to play on
-                if (do_select_device_to_play) {
-                  // select play device
-                  spotify_oversigt.select_device_to_play();
-                  // if ((spotify_oversigt.active_spotify_device!=-1) && (spotify_oversigt.active_spotify_device<9)) {
-                  // if (strcmp(spotify_oversigt.get_device_name(spotify_oversigt.active_spotify_device+1),"")!=0) {
-                  // if (spotify_oversigt.active_spotify_device<9) spotify_oversigt.active_spotify_device+=1;
-                  // }
-                } else {
-                  // move coursor
-                  if ((spotifyknapnr+spotify_selected_startofset+snumbersoficonline)<spotify_oversigt.antal_spotify_streams()+1) {
-                    if ((((spotifyknapnr+snumbersoficonline)>40) && (do_show_spotify_search_oversigt==false)) || (((spotifyknapnr+snumbersoficonline)>32) && (do_show_spotify_search_oversigt==true))) {
-                      if ((spotifyknapnr+snumbersoficonline)<spotify_oversigt.antal_spotify_streams()) {
-                        spotify_selected_startofset+=8;
-                      } else {
-                        if ((spotifyknapnr-1)<spotify_oversigt.antal_spotify_streams()) {
-                          spotifyknapnr++;
-                          spotify_key_selected+=1;
-                          spotify_select_iconnr+=1;
-                        }
-                      }
-                    } else {
-                      spotifyknapnr+=snumbersoficonline;
-                      spotify_key_selected+=snumbersoficonline;
-                      spotify_select_iconnr+=snumbersoficonline;
-                    }
-                  }
-                  if (spotify_oversigt.selected_icon_in_view+8>40) {
-                    spotify_oversigt.onScroll(+11.25);
-                    // spotify_selected_startofset+=8;
+                }              
+                if ((vis_spotify_oversigt) && (!(ask_open_dir_or_play_spotify)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  // select device to play on
+                  if (do_select_device_to_play) {
+                    // select play device
+                    spotify_oversigt.select_device_to_play();
+                    // if ((spotify_oversigt.active_spotify_device!=-1) && (spotify_oversigt.active_spotify_device<9)) {
+                    // if (strcmp(spotify_oversigt.get_device_name(spotify_oversigt.active_spotify_device+1),"")!=0) {
+                    // if (spotify_oversigt.active_spotify_device<9) spotify_oversigt.active_spotify_device+=1;
+                    // }
                   } else {
-                    spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view+8;
-                  }
-                }
-              }
-
-
-              if ((vis_tidal_oversigt) && (!(ask_open_dir_or_play_tidal)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                // select device to play on
-                if (do_select_device_to_play) {
-                  // select play device
-                  if ((tidal_oversigt.active_tidal_device!=-1) && (tidal_oversigt.active_tidal_device<9)) {
-                    if (strcmp(tidal_oversigt.get_device_name(tidal_oversigt.active_tidal_device+1),"")!=0) {
-                      if (tidal_oversigt.active_tidal_device<9) tidal_oversigt.active_tidal_device+=1;
+                    // move coursor
+                    if ((spotifyknapnr+spotify_selected_startofset+snumbersoficonline)<spotify_oversigt.antal_spotify_streams()+1) {
+                      if ((((spotifyknapnr+snumbersoficonline)>40) && (do_show_spotify_search_oversigt==false)) || (((spotifyknapnr+snumbersoficonline)>32) && (do_show_spotify_search_oversigt==true))) {
+                        if ((spotifyknapnr+snumbersoficonline)<spotify_oversigt.antal_spotify_streams()) {
+                          spotify_selected_startofset+=8;
+                        } else {
+                          if ((spotifyknapnr-1)<spotify_oversigt.antal_spotify_streams()) {
+                            spotifyknapnr++;
+                            spotify_key_selected+=1;
+                            spotify_select_iconnr+=1;
+                          }
+                        }
+                      } else {
+                        spotifyknapnr+=snumbersoficonline;
+                        spotify_key_selected+=snumbersoficonline;
+                        spotify_select_iconnr+=snumbersoficonline;
+                      }
+                    }
+                    if (spotify_oversigt.selected_icon_in_view+8>40) {
+                      spotify_oversigt.onScroll(+11.25);
+                      // spotify_selected_startofset+=8;
+                    } else {
+                      spotify_oversigt.selected_icon_in_view=spotify_oversigt.selected_icon_in_view+8;
                     }
                   }
-                } else {
-                  // move coursor
-                  if ((tidalknapnr+tidal_selected_startofset+tnumbersoficonline)<tidal_oversigt.streamantal()+1) {
-                    /*
-                    if ((((tidalknapnr+tnumbersoficonline)>40) && (do_show_tidal_search_oversigt==false)) || (((tidalknapnr+tnumbersoficonline)>32) && (do_show_tidal_search_oversigt==true))) {
-                      if ((tidalknapnr+tnumbersoficonline)<tidal_oversigt.streamantal()) {
-                        tidal_selected_startofset+=8;
-                      } else {
-                        if ((tidalknapnr-1)<tidal_oversigt.streamantal()) {
-                          tidalknapnr++;
-                          tidal_key_selected+=1;
-                          tidal_select_iconnr+=1;
-                        }
+                }
+
+
+                if ((vis_tidal_oversigt) && (!(ask_open_dir_or_play_tidal)) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  // select device to play on
+                  if (do_select_device_to_play) {
+                    // select play device
+                    if ((tidal_oversigt.active_tidal_device!=-1) && (tidal_oversigt.active_tidal_device<9)) {
+                      if (strcmp(tidal_oversigt.get_device_name(tidal_oversigt.active_tidal_device+1),"")!=0) {
+                        if (tidal_oversigt.active_tidal_device<9) tidal_oversigt.active_tidal_device+=1;
                       }
-                    } else {
+                    }
+                  } else {
+                    // move coursor
+                    if ((tidalknapnr+tidal_selected_startofset+tnumbersoficonline)<tidal_oversigt.streamantal()+1) {
+                      /*
+                      if ((((tidalknapnr+tnumbersoficonline)>40) && (do_show_tidal_search_oversigt==false)) || (((tidalknapnr+tnumbersoficonline)>32) && (do_show_tidal_search_oversigt==true))) {
+                        if ((tidalknapnr+tnumbersoficonline)<tidal_oversigt.streamantal()) {
+                          tidal_selected_startofset+=8;
+                        } else {
+                          if ((tidalknapnr-1)<tidal_oversigt.streamantal()) {
+                            tidalknapnr++;
+                            tidal_key_selected+=1;
+                            tidal_select_iconnr+=1;
+                          }
+                        }
+                      } else {
+                        tidalknapnr+=tnumbersoficonline;
+                        tidal_key_selected+=tnumbersoficonline;
+                        tidal_select_iconnr+=tnumbersoficonline;
+
+                      }
+                        */                      
+                      // scroll view if needed
                       tidalknapnr+=tnumbersoficonline;
                       tidal_key_selected+=tnumbersoficonline;
                       tidal_select_iconnr+=tnumbersoficonline;
 
-                    }
-                      */                      
-                    // scroll view if needed
-                    tidalknapnr+=tnumbersoficonline;
-                    tidal_key_selected+=tnumbersoficonline;
-                    tidal_select_iconnr+=tnumbersoficonline;
-
-                    if (tidal_oversigt.selected_icon_in_view+8>40) {
-                      tidal_oversigt.onScroll(+11.25);
-                      // tidal_selected_startofset+=8;
-                    } else {
-                      tidal_oversigt.selected_icon_in_view=tidal_oversigt.selected_icon_in_view+8;
+                      if (tidal_oversigt.selected_icon_in_view+8>40) {
+                        tidal_oversigt.onScroll(+11.25);
+                        // tidal_selected_startofset+=8;
+                      } else {
+                        tidal_oversigt.selected_icon_in_view=tidal_oversigt.selected_icon_in_view+8;
+                      }
                     }
                   }
                 }
-              }
-              // movie
-              // key down
-              if ((vis_film_oversigt) && (film_oversigt.film_is_playing==false) && (aktiv_tv_oversigt.vis_tv_guide==false) && (film_oversigt.editmode==false) && ((int) (film_select_iconnr+fnumbersoficonline)<(int) film_oversigt.filmoversigt.size()-1)  && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (film_key_selected>=18) {
-                  // _fangley+=MOVIE_CS;
-                  film_select_iconnr+=fnumbersoficonline;
-                } else {
-                  film_key_selected+=fnumbersoficonline;
-                  film_select_iconnr+=fnumbersoficonline;
+                // movie
+                // key down
+                if ((vis_film_oversigt) && (film_oversigt.film_is_playing==false) && (aktiv_tv_oversigt.vis_tv_guide==false) && (film_oversigt.editmode==false) && ((int) (film_select_iconnr+fnumbersoficonline)<(int) film_oversigt.filmoversigt.size()-1)  && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (film_key_selected>=18) {
+                    // _fangley+=MOVIE_CS;
+                    film_select_iconnr+=fnumbersoficonline;
+                  } else {
+                    film_key_selected+=fnumbersoficonline;
+                    film_select_iconnr+=fnumbersoficonline;
+                  }
+                  film_oversigt.selected_icon_in_view=film_oversigt.selected_icon_in_view+8;
+                  if (film_oversigt.selected_icon_in_view>32) {
+                    film_oversigt.onScroll(+15.25);
+                  }
                 }
-                film_oversigt.selected_icon_in_view=film_oversigt.selected_icon_in_view+8;
-                if (film_oversigt.selected_icon_in_view>32) {
-                  film_oversigt.onScroll(+15.25);
+
+                if ((vis_film_oversigt) && (film_oversigt.film_is_playing) && (aktiv_tv_oversigt.vis_tv_guide==false)) {
+                  // tilbage 60 sekunder
+                  film_oversigt.tilbage60sec();
+                  do_show_film_status_info=true;
+                  film_oversigt.film_fader=1.0f;
                 }
-              }
 
-              if ((vis_film_oversigt) && (film_oversigt.film_is_playing) && (aktiv_tv_oversigt.vis_tv_guide==false)) {
-                // tilbage 60 sekunder
-                film_oversigt.tilbage60sec();
-                do_show_film_status_info=true;
-                film_oversigt.film_fader=1.0f;
-              }
-
-              if ((vis_nyefilm_oversigt) && (film_oversigt.film_is_playing)) {
-                film_oversigt.tilbage60sec();
-                do_show_film_status_info=true;
-                film_oversigt.film_fader=1.0f;
-              }
-
-              // radio
-              // key down
-              if ((vis_radio_oversigt) && (show_radio_options==false) && ((radio_select_iconnr+rnumbersoficonline)<radiooversigt.radioantal()-1)  && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (radio_key_selected>=20) {
-                  
-                  radio_select_iconnr+=rnumbersoficonline;
-                } else {
-                  radio_key_selected+=rnumbersoficonline;
-                  radio_select_iconnr+=rnumbersoficonline;
+                if ((vis_nyefilm_oversigt) && (film_oversigt.film_is_playing)) {
+                  film_oversigt.tilbage60sec();
+                  do_show_film_status_info=true;
+                  film_oversigt.film_fader=1.0f;
                 }
-                radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view+8;
-                if (radiooversigt.selected_icon_in_view>40-(1*8)) {
-                  radiooversigt.onScroll(+11.25);
-                }
-              }
 
-              if (film_oversigt.editmode) {
-                do_show_film_edit_select_linie++;               // editor add new lines if needed
-              }
-              
-              if (vis_stream_oversigt) {
-                if ((streamoversigt.selected_icon_in_view+8)<=streamoversigt.streamantal()) {
-                  streamoversigt.selected_icon_in_view=streamoversigt.selected_icon_in_view+8;
+                // radio
+                // key down
+                if ((vis_radio_oversigt) && (show_radio_options==false) && ((radio_select_iconnr+rnumbersoficonline)<radiooversigt.radioantal()-1)  && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (radio_key_selected>=20) {
+                    
+                    radio_select_iconnr+=rnumbersoficonline;
+                  } else {
+                    radio_key_selected+=rnumbersoficonline;
+                    radio_select_iconnr+=rnumbersoficonline;
+                  }
+                  radiooversigt.selected_icon_in_view=radiooversigt.selected_icon_in_view+8;
+                  if (radiooversigt.selected_icon_in_view>40-(1*8)) {
+                    radiooversigt.onScroll(+11.25);
+                  }
+                }
+
+                if (film_oversigt.editmode) {
+                  do_show_film_edit_select_linie++;               // editor add new lines if needed
                 }
                 
-                if (streamoversigt.selected_icon_in_view>40-(1*8)) {
-                  streamoversigt.onScroll(+11.25);
-                }
-              }
-
-              // key down
-              if ((vis_recorded_oversigt)  && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                if (visvalgtnrtype==1) {
-                  if ((int) valgtrecordnr<(int) recorded_oversigt.top_antal()) {
-                    valgtrecordnr++;
-                    subvalgtrecordnr=0;
+                if (vis_stream_oversigt) {
+                  if ((streamoversigt.selected_icon_in_view+8)<=streamoversigt.streamantal()) {
+                    streamoversigt.selected_icon_in_view=streamoversigt.selected_icon_in_view+8;
                   }
-                } else if (visvalgtnrtype==2) {
-                  if ((int) subvalgtrecordnr<(int) recorded_oversigt.programs_type_antal(valgtrecordnr)-1) {
-                    subvalgtrecordnr++;
+                  
+                  if (streamoversigt.selected_icon_in_view>40-(1*8)) {
+                    streamoversigt.onScroll(+11.25);
                   }
                 }
-                reset_recorded_texture = true;                                //
-              }
 
-              if ((vis_tv_oversigt) || (aktiv_tv_oversigt.vis_tv_guide)) {
-                tvvalgtrecordnr++;
-              }
-
-              if (do_show_tvgraber) {
-                if (aktiv_tv_oversigt.edit_mode == true) {
-                  if (do_show_setup_select_linie+tvchannel_startofset < channel_list.channel_list.size()) {
-                    int i = 0;
-                    bool fundet=false;                    
-                    while ((!fundet) && (i<channel_list.channel_list.size())) {
-                      if (channel_list.channel_list[i].changeordernr==true) {
-                        fundet=true;
-                      } else i++;
+                // key down
+                if ((vis_recorded_oversigt)  && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                  if (visvalgtnrtype==1) {
+                    if ((int) valgtrecordnr<(int) recorded_oversigt.top_antal()) {
+                      valgtrecordnr++;
+                      subvalgtrecordnr=0;
                     }
-                    if (fundet) {
-                      std::swap(channel_list.channel_list[i] , channel_list.channel_list[i+1]);
+                  } else if (visvalgtnrtype==2) {
+                    if ((int) subvalgtrecordnr<(int) recorded_oversigt.programs_type_antal(valgtrecordnr)-1) {
+                      subvalgtrecordnr++;
                     }
-                    do_show_setup_select_linie++;
-                    // if (channel_list.channel_list[(do_show_setup_select_linie)+tvchannel_startofset].changeordernr) {
-                    std::cout << "here" << std::endl;
-                    //std::swap(channel_list.channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset] , channel_list.channel_list[(do_show_setup_select_linie)+tvchannel_startofset]);
-                    // }
-                    // do_show_setup_select_linie++;
                   }
-                } else {
-                  if (do_show_setup_select_linie+tvchannel_startofset < channel_list.channel_list.size()) do_show_setup_select_linie++;
+                  reset_recorded_texture = true;                                //
                 }
-              }
+
+                if ((vis_tv_oversigt) || (aktiv_tv_oversigt.vis_tv_guide)) {
+                  tvvalgtrecordnr++;
+                }
+
+                if (do_show_tvgraber) {
+                  if (aktiv_tv_oversigt.edit_mode == true) {
+                    if (do_show_setup_select_linie+tvchannel_startofset < channel_list.channel_list.size()) {
+                      int i = 0;
+                      bool fundet=false;                    
+                      while ((!fundet) && (i<channel_list.channel_list.size())) {
+                        if (channel_list.channel_list[i].changeordernr==true) {
+                          fundet=true;
+                        } else i++;
+                      }
+                      if (fundet) {
+                        std::swap(channel_list.channel_list[i] , channel_list.channel_list[i+1]);
+                      }
+                      do_show_setup_select_linie++;
+                      // if (channel_list.channel_list[(do_show_setup_select_linie)+tvchannel_startofset].changeordernr) {
+                      std::cout << "here" << std::endl;
+                      //std::swap(channel_list.channel_list[(do_show_setup_select_linie-1)+tvchannel_startofset] , channel_list.channel_list[(do_show_setup_select_linie)+tvchannel_startofset]);
+                      // }
+                      // do_show_setup_select_linie++;
+                    }
+                  } else {
+                    if (do_show_setup_select_linie+tvchannel_startofset < channel_list.channel_list.size()) do_show_setup_select_linie++;
+                  }
+                }
 
 
-              if (do_show_setup_backend) {
-                if (do_show_setup_select_linie<7) do_show_setup_select_linie++;
-              }
+                if (do_show_setup_backend) {
+                  if (do_show_setup_select_linie<7) do_show_setup_select_linie++;
+                }
 
-              // tidal setup menu
-              if (do_show_setup_tidal) {
-                if (do_show_setup_select_linie<2) do_show_setup_select_linie++;
-              }
-              // tidal editor
-              if (tidal_oversigt.do_setup_tidal_start_entry) {
-                if (do_show_setup_select_linie<18) do_show_setup_select_linie++;
-              }
+                // tidal setup menu
+                if (do_show_setup_tidal) {
+                  if (do_show_setup_select_linie<2) do_show_setup_select_linie++;
+                }
+                // tidal editor
+                if (tidal_oversigt.do_setup_tidal_start_entry) {
+                  if (do_show_setup_select_linie<18) do_show_setup_select_linie++;
+                }
 
-              if (do_show_setup_font) {
-                if (config_font_select<aktivfont.mastercount) config_font_select++;
-              }
+                if (do_show_setup_font) {
+                  if (config_font_select<aktivfont.mastercount) config_font_select++;
+                }
 
-              if (do_show_setup_keys) {
-                if (do_show_setup_select_linie<11) do_show_setup_select_linie++;
-              }
+                if (do_show_setup_keys) {
+                  if (do_show_setup_select_linie<23) do_show_setup_select_linie++;
+                }
 
-              if (do_show_videoplayer) {
-                if (do_show_setup_select_linie<3) do_show_setup_select_linie++;
-              }
+                if (do_show_videoplayer) {
+                  if (do_show_setup_select_linie<3) do_show_setup_select_linie++;
+                }
+                
+                if (do_show_setup_screen) {
+                  if (do_show_setup_select_linie<3) do_show_setup_select_linie++;
+                }
 
-              // rss setup
-              // setup rss source window
-              if (do_show_setup_rss) {
-                if ((rssstreamoversigt.setup_select_linie<35) && ((rssstreamoversigt.setup_select_linie/2)+configrss_ofset<rssstreamoversigt.streamantal())) {
-                  rssstreamoversigt.setup_select_linie++;
-                } else {
-                  if ((((rssstreamoversigt.setup_select_linie/2)+1+configrss_ofset))<=rssstreamoversigt.streamantal()) {
-                    configrss_ofset++;
-                    // rssstreamoversigt.rss_source_feed_vector.insert(streamoversigt.antalstreams());
+                if (do_show_setup_wifi) {
+                  if (wifinets.networks.size()>0) {
+                    if (do_show_setup_select_linie<wifinets.networks.size()-1) do_show_setup_select_linie++;
+                  }
+                }
+
+
+                // rss setup
+                // setup rss source window
+                if (do_show_setup_rss) {
+                  if ((rssstreamoversigt.setup_select_linie<35) && ((rssstreamoversigt.setup_select_linie/2)+configrss_ofset<rssstreamoversigt.streamantal())) {
+                    rssstreamoversigt.setup_select_linie++;
                   } else {
                     if ((((rssstreamoversigt.setup_select_linie/2)+1+configrss_ofset))<=rssstreamoversigt.streamantal()) {
-                      realrssrecordnr++;
                       configrss_ofset++;
+                      // rssstreamoversigt.rss_source_feed_vector.insert(streamoversigt.antalstreams());
+                    } else {
+                      if ((((rssstreamoversigt.setup_select_linie/2)+1+configrss_ofset))<=rssstreamoversigt.streamantal()) {
+                        realrssrecordnr++;
+                        configrss_ofset++;
+                      }
                     }
                   }
-                }
-                if (((rssstreamoversigt.setup_select_linie+configrss_ofset) % 2)==0) {
-                  if ((realrssrecordnr)<43) realrssrecordnr++;
+                  if (((rssstreamoversigt.setup_select_linie+configrss_ofset) % 2)==0) {
+                    if ((realrssrecordnr)<43) realrssrecordnr++;
+                  }
                 }
               }
-              // torrent
+              // torrent stuf
               if ((do_show_torrent)  && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
                 if (do_show_torrent_options == false) {
                   torrent_downloader.next_edit_line();
@@ -9511,8 +10239,6 @@ void handlespeckeypress(int key,int x,int y) {
                   }
                 }
               }
-
-
               break;
       case 101: // key up
               if (do_show_torrent==false) {
@@ -9748,6 +10474,13 @@ void handlespeckeypress(int key,int x,int y) {
                   if (do_show_setup_select_linie>0) do_show_setup_select_linie--;
                 }
 
+                if (do_show_setup_screen) {
+                  if (do_show_setup_select_linie>0) do_show_setup_select_linie--;
+                }
+                if (do_show_setup_wifi) {
+                  if (do_show_setup_select_linie>0) do_show_setup_select_linie--;
+                }
+
                 // setup rss
                 if (do_show_setup_rss) {
                   if (rssstreamoversigt.setup_select_linie>0) rssstreamoversigt.setup_select_linie--;
@@ -9769,85 +10502,135 @@ void handlespeckeypress(int key,int x,int y) {
               }
               break;
       case GLUT_KEY_PAGE_UP:
+              if (do_show_torrent==false) {
+                if ((vis_music_oversigt) && (music_select_iconnr>numbers_cd_covers_on_line)) {
+                  musicoversigt.onScroll(-11.25);
+                  // do_music_icon_anim_icon_ofset=-1;			              // direction -1 = up 1 = down
+                  // _mangley-=(41.0f);			                       			// scroll window up
+                  music_select_iconnr-=numbers_cd_covers_on_line;			// add to next line
+                }
 
-              if ((vis_music_oversigt) && (music_select_iconnr>numbers_cd_covers_on_line)) {
-                musicoversigt.onScroll(-11.25);
-                // do_music_icon_anim_icon_ofset=-1;			              // direction -1 = up 1 = down
-                // _mangley-=(41.0f);			                       			// scroll window up
-                music_select_iconnr-=numbers_cd_covers_on_line;			// add to next line
-              }
+                if (vis_spotify_oversigt) {
+                  spotify_oversigt.onScroll(-11.25);
+                  spotify_oversigt.search_playlist_song=!spotify_oversigt.search_playlist_song;
+                }
+                if (vis_tidal_oversigt) {                
+                  if ((do_show_setup) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                    tidal_oversigt.search_playlist_song=!tidal_oversigt.search_playlist_song;
+                  } else {
+                    tidal_oversigt.onScroll(-11.25);
+                  }
+                }
 
-              if (vis_spotify_oversigt) {
-                spotify_oversigt.onScroll(-11.25);
-                spotify_oversigt.search_playlist_song=!spotify_oversigt.search_playlist_song;
-              }
-              if (vis_tidal_oversigt) {                
-                if ((do_show_setup) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                  tidal_oversigt.search_playlist_song=!tidal_oversigt.search_playlist_song;
-                } else {
-                  tidal_oversigt.onScroll(-11.25);
+                if (vis_radio_oversigt) {                  
+                  radiooversigt.onScroll(-11.25);
+                }
+                // update tv guide
+                if (vis_tv_oversigt) {
+                  aktiv_tv_oversigt.dags_ofset++;
+                  aktiv_tv_oversigt.visdato_unixtime=std::time(nullptr); // Hent nu tid
+                  aktiv_tv_oversigt.visdato_unixtime = aktiv_tv_oversigt.visdato_unixtime + (60*60*24);
+                  aktiv_tv_oversigt.get_dr_proguide(aktiv_tv_oversigt.dags_ofset); // 0 = idag 1 = imorgen osv.
+                  aktiv_tv_oversigt.opdatere_tv_oversigt((char *) "localhost",(char *) "mythtv",(char *) "bimmer");
+                }
+
+                if (vis_film_oversigt) {
+                  film_oversigt.onScroll(-11.25);
+                  // film_oversigt.onScroll(+11.25);
                 }
               }
-
-              if (vis_radio_oversigt) {                  
-                radiooversigt.onScroll(-11.25);
-              }
-              // update tv guide
-              if (vis_tv_oversigt) {
-                aktiv_tv_oversigt.dags_ofset++;
-                aktiv_tv_oversigt.visdato_unixtime=std::time(nullptr); // Hent nu tid
-                aktiv_tv_oversigt.visdato_unixtime = aktiv_tv_oversigt.visdato_unixtime + (60*60*24);
-                aktiv_tv_oversigt.get_dr_proguide(aktiv_tv_oversigt.dags_ofset); // 0 = idag 1 = imorgen osv.
-                aktiv_tv_oversigt.opdatere_tv_oversigt((char *) "localhost",(char *) "mythtv",(char *) "bimmer");
-              }
-
               break;
       case GLUT_KEY_PAGE_DOWN:
-              if (vis_music_oversigt) {
-                musicoversigt.onScroll(+11.25);
-                // do_music_icon_anim_icon_ofset=1;			             	// direction -1 = up 1 = down
-                // _mangley+=(41.0f);				                      		// scroll window down one icon
-                music_select_iconnr+=numbers_cd_covers_on_line;			// add to next line
-              }
-              if (vis_spotify_oversigt) {
-                spotify_oversigt.onScroll(+11.25);
-                spotify_oversigt.search_playlist_song=!spotify_oversigt.search_playlist_song;
-              }
-              if (vis_tidal_oversigt) {
-                if ((do_show_setup) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
-                  tidal_oversigt.search_playlist_song=!tidal_oversigt.search_playlist_song;
-                } else {
-                  tidal_oversigt.onScroll(+11.25);
+              if (do_show_torrent==false) {
+                if (vis_music_oversigt) {
+                  musicoversigt.onScroll(+11.25);
+                  // do_music_icon_anim_icon_ofset=1;			             	// direction -1 = up 1 = down
+                  // _mangley+=(41.0f);				                      		// scroll window down one icon
+                  music_select_iconnr+=numbers_cd_covers_on_line;			// add to next line
+                }
+                if (vis_spotify_oversigt) {
+                  spotify_oversigt.onScroll(+11.25);
+                  spotify_oversigt.search_playlist_song=!spotify_oversigt.search_playlist_song;
+                }
+                if (vis_tidal_oversigt) {
+                  if ((do_show_setup) && (tidal_oversigt.do_setup_tidal_start_entry==false)) {
+                    tidal_oversigt.search_playlist_song=!tidal_oversigt.search_playlist_song;
+                  } else {
+                    tidal_oversigt.onScroll(+11.25);
+                  }
+                }
+                if (vis_radio_oversigt) {
+                  radiooversigt.onScroll(+11.25);
+                }
+                // update tv guide
+                if (vis_tv_oversigt) {
+                  aktiv_tv_oversigt.dags_ofset--;
+                  aktiv_tv_oversigt.visdato_unixtime=std::time(nullptr); // Hent nu tid
+                  aktiv_tv_oversigt.visdato_unixtime = aktiv_tv_oversigt.visdato_unixtime - (60*60*24);
+                  aktiv_tv_oversigt.get_dr_proguide(aktiv_tv_oversigt.dags_ofset); // 0 = idag 1 = imorgen osv.
+                  aktiv_tv_oversigt.opdatere_tv_oversigt((char *) "localhost",(char *) "mythtv",(char *) "bimmer");
+                }
+
+                if (vis_film_oversigt) {
+                  film_oversigt.onScroll(+11.25);
                 }
               }
-              if (vis_radio_oversigt) {
-                radiooversigt.onScroll(+11.25);
-              }
-              // update tv guide
-              if (vis_tv_oversigt) {
-                aktiv_tv_oversigt.dags_ofset--;
-                aktiv_tv_oversigt.visdato_unixtime=std::time(nullptr); // Hent nu tid
-                aktiv_tv_oversigt.visdato_unixtime = aktiv_tv_oversigt.visdato_unixtime - (60*60*24);
-                aktiv_tv_oversigt.get_dr_proguide(aktiv_tv_oversigt.dags_ofset); // 0 = idag 1 = imorgen osv.
-                aktiv_tv_oversigt.opdatere_tv_oversigt((char *) "localhost",(char *) "mythtv",(char *) "bimmer");
-              }
-
               break;
       case GLUT_KEY_HOME:
-              if (vis_music_oversigt) {
-                _mangley = 0;     	                      							  // scroll start ofset reset to start
-                music_select_iconnr = 1;                                  // first icon in view left top conner
-                // do_music_icon_anim_icon_ofset = 1;                        // set scroll
-                music_key_selected = 1;
-              }
-              if ((vis_radio_oversigt) && (radio_select_iconnr>(rnumbersoficonline-1))) {
-                if ((radio_key_selected<=fnumbersoficonline) && (radio_select_iconnr>(rnumbersoficonline-1))) {
+              printf("HOMEKEY pressed\n");
+              if (do_show_torrent==false) {
+                if ((vis_radio_oversigt) && (radio_select_iconnr>(rnumbersoficonline-1))) {
+                  if ((radio_key_selected<=fnumbersoficonline) && (radio_select_iconnr>(rnumbersoficonline-1))) {
+                    radio_select_iconnr = 1;
+                  }
+                  radio_key_selected = 1;
                   radio_select_iconnr = 1;
                 }
-                radio_key_selected = 1;
-                radio_select_iconnr = 1;
+                if (vis_tidal_oversigt) {
+                  tidal_oversigt.scrollPos=0;
+                  tidal_oversigt.selected_icon_in_view = 1;
+                  tidal_key_selected = 1;
+                  tidalknapnr = 1;
+                  tidal_select_iconnr = 1;
+                  tidal_oversigt.scrollPos = 0;
+                }
+                if (vis_radio_oversigt) {
+                  radiooversigt.scrollPos=0;
+                  radiooversigt.selected_icon_in_view = 1;
+                  radio_key_selected = 1;
+                  radio_select_iconnr = 1;
+                  radiooversigt.scrollPos = 0;
+                }
+                if (vis_music_oversigt) {
+                  musicoversigt.scrollPos=0;
+                  musicoversigt.selected_icon_in_view = 1;
+                  music_key_selected = 1;
+                  music_select_iconnr = 1;
+                  musicoversigt.scrollPos = 0;
+                }
+                if (vis_spotify_oversigt) {
+                  spotify_oversigt.scrollPos=0;
+                  spotify_oversigt.selected_icon_in_view = 1;
+                  spotify_key_selected = 1;
+                  spotifyknapnr = 1;
+                  spotify_select_iconnr = 1;
+                  spotify_oversigt.scrollPos = 0;
+                }
+                if (vis_film_oversigt) {
+                  film_oversigt.scrollPos=0;
+                  film_oversigt.selected_icon_in_view = 1;
+                  film_key_selected = 1;
+                  film_select_iconnr = 1;
+                  film_oversigt.scrollPos = 0;
+                }
+                if (vis_stream_oversigt) {
+                  streamoversigt.scrollPos=0;
+                  streamoversigt.selected_icon_in_view = 1;
+                  stream_key_selected = 1;
+                  stream_select_iconnr = 1;
+                  streamoversigt.scrollPos = 0;
+                }
               }
-
               break;
       case GLUT_KEY_END:
               break;
@@ -10437,6 +11220,7 @@ void load_config(char * filename) {
   MYSQL_RES *res;
   MYSQL_ROW row;
   // mysql stuf
+  struct ifaddrs* interfaces = nullptr;
   FILE *file;
   struct hostent *remoteHost;
   struct in_addr **addr_list;
@@ -10557,16 +11341,47 @@ void load_config(char * filename) {
     strcpy(configmythhost,remoteHost->h_name);
     strcpy(configmysqlip,inet_ntoa(*addr_list[0]));			// ip adress on sql server
     remoteHost = gethostbyname(confighostname);
+    // confighostip.reserve(10);
+    /*
     if (remoteHost) {
       addr_list = (struct in_addr **) remoteHost->h_addr_list;
       fprintf(stderr,"Hostname : %s\n", remoteHost->h_name);
-      for(int i = 0; addr_list[i] != NULL; i++) {
-        fprintf(stderr,"Ip is  : %s\n", inet_ntoa(*addr_list[i]));
+      struct in_addr **addr_list1 = reinterpret_cast<struct in_addr **>(remoteHost->h_addr_list);
+      for (int i = 0; addr_list1[i] != nullptr; ++i) {
+          std::printf("IP: %s\n", inet_ntoa(*addr_list1[i]));
+          confighostip.push_back((char *) inet_ntoa(*addr_list1[i]));
       }
-      strcpy(confighostip,inet_ntoa(*addr_list[0]));
-    } else strcpy(confighostip,"127.0.0.1");
+    }
+    */
+  }
+  if (getifaddrs(&interfaces) == -1) {
+    std::perror("getifaddrs");
   } else {
-    fprintf(stderr,"Error recolving hostname.\n");
+    // confighostip.clear();
+    for (auto* iface = interfaces;
+      iface != nullptr;
+      iface = iface->ifa_next) {
+      if (iface->ifa_addr == nullptr)
+          continue;
+      const int family = iface->ifa_addr->sa_family;
+      if (family != AF_INET && family != AF_INET6)
+          continue;
+      const socklen_t addressSize =(family == AF_INET) ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6);
+      char ip[NI_MAXHOST];
+      const int result = getnameinfo(iface->ifa_addr,addressSize,ip, sizeof(ip),nullptr, 0,NI_NUMERICHOST);
+      if (result != 0) {
+          std::fprintf(stderr, "%s: %s\n",iface->ifa_name, gai_strerror(result));
+          continue;
+      }
+      std::printf("%-16s %-4s %s\n",iface->ifa_name,family == AF_INET ? "IPv4" : "IPv6",ip);
+      // confighostip.network_ip.emplace_back(ip);
+      ip_info new_ip;
+      new_ip.network_name=iface->ifa_name;
+      new_ip.network_ip=ip;
+      confighostip.push_back(new_ip);
+      
+    }
+    freeifaddrs(interfaces);
   }
   strcpy(sqlselect,"SELECT data from settings where value like 'MusicLocation' and hostname like '");
   strcat(sqlselect,configmysqlhost);
@@ -10738,14 +11553,35 @@ void load_config(char * filename) {
 // ****************************************************************************************
 
 
+bool SelectOutputDevice(FMOD::System* system, int deviceId) {
+  if (!system)
+    return false;
+  int count = 0;
+  if (system->getNumDrivers(&count) != FMOD_OK)
+    return false;
+  if (deviceId < 0 || deviceId >= count)
+    return false;
+  FMOD_RESULT result = system->setDriver(deviceId);
+  if (result != FMOD_OK) {
+    std::printf("Kan ikke skifte lydoutput: %s\n", FMOD_ErrorString(result));
+    return false;
+  }
+  return true;
+}
+
+
 int init_sound_system(int devicenr) {
+    int sampleRate=0;
+    FMOD_SPEAKERMODE speakerMode = FMOD_SPEAKERMODE_DEFAULT;
+    int channels=0;
+    int activeId;
     int num;
     char fmoddrivername[512];
     int count;
     unsigned int handle=0;
     char name[256];
     #if defined USE_FMOD_MIXER
-    fprintf(stderr,"Setup FMOD soundsystem\n");
+    fprintf(stderr,"Setup FMOD Sound System\n");
     result = FMOD::System_Create(&sndsystem);
     ERRCHECK(result,0);
     result = sndsystem->getVersion(&fmodversion);
@@ -10755,25 +11591,34 @@ int init_sound_system(int devicenr) {
        runwebserver=false;
        exit(0);
     }
-    //result = sndsystem->getDriverCaps(0, &caps, 0, 0, &speakermode);
-    //ERRCHECK(result,0);
-    for(int n=0;n<9;n++) strcpy(avalible_device[n],"");
     fprintf(stderr,"\nSound cards \n");
     fprintf(stderr,"-----------\n");
-    int numdrivers;
+    int numdrivers=0;
     result = sndsystem->getNumDrivers(&numdrivers);
     ERRCHECK(result,0);
     numbersofsoundsystems=numdrivers;				// numbers of devices
     for (count=0; count < numdrivers; count++) {
-       char name[256];
-       result = sndsystem->getDriverInfo(count, name, sizeof(name), 0,0,0,0);
-       ERRCHECK(result,0);
-       strcpy(avalible_device[count],name);			// save device name to list
-       fprintf(stderr," %d - %s\n", count , name);
+      char name[256];
+      result = sndsystem->getDriverInfo(count, name, sizeof(name), nullptr,&sampleRate,&speakerMode,&channels);
+      ERRCHECK(result,0);
+      fmod_system_view.outputdevices=name;
+      outputdevices_struct tmp_dev;
+      tmp_dev.channels=channels;
+      tmp_dev.sampleRate=sampleRate;
+      tmp_dev.speakerMode=speakerMode;
+      tmp_dev.outputdevice_name=name;
+      if (sndsystem->getDriver(&activeId) == FMOD_OK) {
+        std::printf("Aktiv FMOD-driver: %d\n", activeId);
+        tmp_dev.id=activeId;
+      } else activeId=-1;
+      tmp_dev.id=activeId;
+      fmod_system_view.fmod_outputdevices.push_back(tmp_dev);
+      fprintf(stderr," %d - %s\n", count , name);
     }
+    // numdrivers == device antal.
     if (devicenr>numdrivers) devicenr=0;			// hvis der er valgt et soundcard i config filen som ikke findes vælg default
     // setlect default soundcard=0
-    result = sndsystem->getDriverInfo(devicenr, fmoddrivername, sizeof(name),0,0,0,0);
+    result = sndsystem->getDriverInfo(devicenr, fmoddrivername, sizeof(name),nullptr,&sampleRate,&speakerMode,&channels);
     ERRCHECK(result,0);
     fprintf(stderr,"\nUse FMOD Driver :%s\n",fmoddrivername);
     result = sndsystem->getNumPlugins(FMOD_PLUGINTYPE_CODEC, &num);
@@ -10782,15 +11627,11 @@ int init_sound_system(int devicenr) {
       result = sndsystem->getPluginHandle(FMOD_PLUGINTYPE_CODEC, count, &handle);
       ERRCHECK(result,0);
       result = sndsystem->getPluginInfo(handle, 0, name, 256, 0);
+      std::string tmptext=name;
+      // fmod_plugins.push_back((char *) name);
+      fmod_system_view.fmod_plugins.push_back((char *) name);
+      fprintf(stderr," Plugins - %s\n", name);
       ERRCHECK(result,0);
-    }
-    result = sndsystem->getNumPlugins(FMOD_PLUGINTYPE_OUTPUT, &num);
-    ERRCHECK(result,0);
-    for (count = 0; count < num; count++) {
-        result = sndsystem->getPluginHandle(FMOD_PLUGINTYPE_OUTPUT, count, &handle);
-        ERRCHECK(result,0);
-        result = sndsystem->getPluginInfo(handle, 0, name, 256, 0);
-        ERRCHECK(result,0);
     }
     result = sndsystem->getPluginHandle(FMOD_PLUGINTYPE_OUTPUT, 2, &handle);
     ERRCHECK(result,0);
@@ -10805,10 +11646,14 @@ int init_sound_system(int devicenr) {
     //  Bump up the file buffer size a little bit for netstreams (to account for lag).  Decode buffer is left at default.
     result = sndsystem->setStreamBufferSize(64*1024, FMOD_TIMEUNIT_RAWBYTES);
     ERRCHECK(result,0);
-    strcpy(configmythsoundsystem,avalible_device[0]);
+    if (fmod_system_view.fmod_outputdevices.size()>0) {
+      strcpy(configmythsoundsystem,fmod_system_view.outputdevices.c_str());
+    } else {
+      strcpy(configmythsoundsystem,"None device found.");
+    }
     #endif
     #if defined USE_SDL_MIXER
-    fprintf(stderr,"Setup SDL_MIXER soundsystem\n");
+    fprintf(stderr,"Setup SDL_MIXER Sound System\n");
     // load support for the OGG and MOD sample/music formats
     int flags=MIX_INIT_OGG|MIX_INIT_MP3|MIX_INIT_FLAC;
     SDL_Init(SDL_INIT_AUDIO);
@@ -10893,6 +11738,91 @@ void handlefrictionGeneric(T& o) {
 // ******************************************************************************************
 
 void mouseMotion(int x, int y) {
+  int id;
+  id = renderer.HitTest(x, y);
+  // printf("id = %d x=%d y=%d\n",id,x,y);
+  if (do_show_setup) {
+    if (id==45) setup_icon_over=13;
+    else if (id==39) setup_icon_over=9;   // tvguide
+    else if (id==42) setup_icon_over=10; // rss
+    else if (id==43) setup_icon_over=11; // spotify
+    else if (id==44) setup_icon_over=12; // tidal
+    else if (id==34) setup_icon_over=5; //  torrent
+    else if (id==35) setup_icon_over=6; //  font
+    else if (id==36) setup_icon_over=7; //  f keys
+    else if (id==38) setup_icon_over=8; //  play 
+    else if (id==30) setup_icon_over=1; //  audio
+    else if (id==31) setup_icon_over=2; //  audio
+    else if (id==32) setup_icon_over=3; //  audio
+    else if (id==33) setup_icon_over=4; // screen config
+    else if (id==37) setup_icon_over=14; // close button
+    else if (id==40) setup_icon_over=40; // close button
+    else if (id==41) setup_icon_over=41; // close button
+    else if (id==42) setup_icon_over=42; // close button
+    else if (id==46) setup_icon_over=46; // wifi setup
+    else if (id==47) setup_icon_over=47; // about page.
+    else if (id==48) setup_icon_over=48; // Close in about
+    else setup_icon_over=0;
+    
+  } else {
+    
+    if (id==1) menu_icon_over=1;                // tv
+    else if (id==2) menu_icon_over=2;           // music/radio
+    else if (id==3) menu_icon_over=3;           // 
+    else if (id==4) menu_icon_over=4;           // 
+    else if (id==5) menu_icon_over=5;           // recorded
+    else if (id==6) menu_icon_over=6;           // setup
+    else if (id==13) menu_icon_over=3;
+    else if (id==82) menu_icon_over=1;
+    else if (id==83) menu_icon_over=2;
+    else if (id==84) menu_icon_over=2;
+    else if (id==81) menu_icon_over=4;
+    else if (id==80) menu_icon_over=3;
+    else if (id==29) menu_icon_over=5;          // close
+    else if (id==23) menu_icon_over=3;          // up
+    else if (id==24) menu_icon_over=4;          // down
+    else if (id==27) menu_icon_over=1;          // info    
+    else if (id==20) menu_icon_over=20;         // play in music search
+    else if (id==22) menu_icon_over=22;         // music swap playlist icon songs selected
+    else if (id==8) menu_icon_over=8;           // music play
+    else if (id==9) menu_icon_over=9;           // stop play
+    else if (id==10) menu_icon_over=10;         // ff play
+    else if (id==11) menu_icon_over=11;         // back play
+    else if (id==40) menu_icon_over=40;         // close torrent view
+    else if (id==41) menu_icon_over=41;         // load torrent icon
+    else menu_icon_over=0;
+    
+    
+    /*
+    if ((x>1740) && (x<1920) && (y>10) && (y<200)) menu_icon_over=1;    // tv guide
+    else if ((x>1740) && (x<1920) && (y>230) && (y<410)) menu_icon_over=2;    //
+    else if ((x>1740) && (x<1920) && (y>440) && (y<620)) menu_icon_over=3;    //
+    else if ((x>1740) && (x<1920) && (y>640) && (y<820)) menu_icon_over=4;    //
+    else if ((x>1740) && (x<1920) && (y>840) && (y<1020)) menu_icon_over=5;    //
+    else if ((x>1740) && (x<1920) && (y>1040) && (y<1080)) menu_icon_over=6;    //
+    else menu_icon_over=0;   
+    */
+    
+  }
+  if (menu_icon_over==0) {
+    aktiv_tv_oversigt.tvguide_icon_over=0;
+    if (id>=100) {
+      if (vis_tidal_oversigt || do_show_tidal_search_oversigt) {
+        tidal_oversigt.tidal_icon_over=id;
+      } else if (vis_music_oversigt) {
+        musicoversigt.music_icon_over=id;
+      } else if (vis_radio_oversigt) {
+        radiooversigt.radio_icon_over=id;
+      } else if (vis_film_oversigt) {
+        film_oversigt.film_icon_over=id;
+      } else if (vis_film_oversigt) {
+        streamoversigt.stream_icon_over=id;
+      } else if (vis_tv_oversigt) {
+        aktiv_tv_oversigt.tvguide_icon_over=id;
+      }
+    }
+  }
+
   handleDragGeneric(vis_stream_oversigt,  streamoversigt,  x, y);
   handleDragGeneric(vis_spotify_oversigt, spotify_oversigt, x, y);
   handleDragGeneric(vis_tidal_oversigt,   tidal_oversigt,   x, y);
@@ -10970,24 +11900,25 @@ void doexitcommand() {
 // ****************************************************************************************
 
 GLuint loadgfxfile(char *temapath,char *dir,char *file) {
-    GLuint gl_img=0;
-    std::string fileload="";
+  GLuint gl_img=0;
+  std::string fileload="";
+  fileload=fileload + temapath;
+  fileload=fileload + dir;
+  fileload=fileload + file;              // filename - type
+  fileload=fileload + ".png";            // add png
+  if (file_exists(fileload.c_str())) gl_img = loadTexture ((char *) fileload.c_str());
+  else {
+    // check if file exist af .jpg file      
+    fileload="";
     fileload=fileload + temapath;
     fileload=fileload + dir;
     fileload=fileload + file;              // filename - type
-    fileload=fileload + ".png";            // add png
+    fileload=fileload + ".jpg";            // add jpg
     if (file_exists(fileload.c_str())) gl_img = loadTexture ((char *) fileload.c_str());
-    else {
-      // check if file exist af .jpg file      
-      fileload=fileload + temapath;
-      fileload=fileload + dir;
-      fileload=fileload + file;              // filename - type
-      fileload=fileload + ".jpg";            // add jpg
-      if (file_exists(fileload.c_str())) gl_img = loadTexture ((char *) fileload.c_str());
-      else gl_img = 0;
-    }
-    if (gl_img == 0) fprintf(stderr,"GFXFILE %s in dir %s NOT FOUND \n",fileload.c_str(),dir);
-    return(gl_img);
+    else gl_img = 0;
+  }
+  if (gl_img == 0) fprintf(stderr,"GFXFILE %s NOT FOUND \n",fileload.c_str());
+  return(gl_img);
 }
 
 
@@ -11059,9 +11990,8 @@ void show_background() {
 
 
 int team_settings_load() {
-
   // load json file
-  std::string temaname=fmt::format("tema{}.json", tema);
+  std::string temaname=fmt::format("/opt/mythtv-controller/tema{}/tema{}.json",tema,tema);
   std::ifstream temasettingsfile(temaname);
   std::string temapath=fmt::format("/opt/mythtv-controller/tema{}/", tema);
   reader.parse(temasettingsfile, iRoot);
@@ -11071,70 +12001,110 @@ int team_settings_load() {
     config_menu.config_tvguidex=(iRoot["tema1"]["icons"]["tvguide"].get("x","0").asInt());
     config_menu.config_tvguidey=(iRoot["tema1"]["icons"]["tvguide"].get("y","0").asInt());
     config_menu.config_tvguide_icon=(iRoot["tema1"]["icons"]["tvguide"].get("icon_path","0").asString());
+    config_menu.config_tvguide_sizx=(iRoot["tema1"]["icons"]["tvguide"].get("sizx","0").asInt());
+    config_menu.config_tvguide_sizy=(iRoot["tema1"]["icons"]["tvguide"].get("sizy","0").asInt());
 
     config_menu.config_musicx=(iRoot["tema1"]["icons"]["music"].get("x","0").asInt());
     config_menu.config_musicy=(iRoot["tema1"]["icons"]["music"].get("y","0").asInt());
     config_menu.config_music_icon=(iRoot["tema1"]["icons"]["music"].get("icon_path","0").asString());
+    config_menu.config_music_sizx=(iRoot["tema1"]["icons"]["music"].get("sizx","0").asInt());
+    config_menu.config_music_sizy=(iRoot["tema1"]["icons"]["music"].get("sizy","0").asInt());
 
     config_menu.config_music_activex=(iRoot["tema1"]["icons"]["music_active"].get("x","0").asInt());
     config_menu.config_music_activey=(iRoot["tema1"]["icons"]["music_active"].get("y","0").asInt());
     config_menu.config_music_active_icon=(iRoot["tema1"]["icons"]["music_active"].get("icon_path","0").asString());
+    config_menu.config_music_active_sizx=(iRoot["tema1"]["icons"]["music_active"].get("sizx","0").asInt());
+    config_menu.config_music_active_sizy=(iRoot["tema1"]["icons"]["music_active"].get("sizy","0").asInt());
 
     config_menu.config_mediax=(iRoot["tema1"]["icons"]["media"].get("x","0").asInt());
     config_menu.config_mediay=(iRoot["tema1"]["icons"]["media"].get("y","0").asInt());
     config_menu.config_media_icon=(iRoot["tema1"]["icons"]["media"].get("icon_path","0").asString());
-
+    config_menu.config_media_sizx=(iRoot["tema1"]["icons"]["media"].get("sizx","0").asInt());
+    config_menu.config_media_sizy=(iRoot["tema1"]["icons"]["media"].get("sizy","0").asInt());
+ 
     config_menu.config_media1x=(iRoot["tema1"]["icons"]["media1"].get("x","0").asInt());
     config_menu.config_media1y=(iRoot["tema1"]["icons"]["media1"].get("y","0").asInt());
     config_menu.config_media1_icon=(iRoot["tema1"]["icons"]["media1"].get("icon_path","0").asString());
-
+    config_menu.config_media1_sizx=(iRoot["tema1"]["icons"]["media1"].get("sizx","0").asInt());
+    config_menu.config_media1_sizy=(iRoot["tema1"]["icons"]["media1"].get("sizy","0").asInt());
+ 
     config_menu.config_spotifyx=(iRoot["tema1"]["icons"]["spotify"].get("x","0").asInt());
     config_menu.config_spotifyy=(iRoot["tema1"]["icons"]["spotify"].get("y","0").asInt());
     config_menu.config_spotify_icon=(iRoot["tema1"]["icons"]["spotify"].get("icon_path","0").asString());
+    config_menu.config_spotify_sizx=(iRoot["tema1"]["icons"]["spotify"].get("sizx","0").asInt());
+    config_menu.config_spotify_sizy=(iRoot["tema1"]["icons"]["spotify"].get("sizy","0").asInt());
 
     config_menu.config_spotify1x=(iRoot["tema1"]["icons"]["spotify1"].get("x","0").asInt());
     config_menu.config_spotify1y=(iRoot["tema1"]["icons"]["spotify1"].get("y","0").asInt());
     config_menu.config_spotify1_icon=(iRoot["tema1"]["icons"]["spotify1"].get("icon_path","0").asString());
-
+    config_menu.config_spotify1_sizx=(iRoot["tema1"]["icons"]["spotify1"].get("sizx","0").asInt());
+    config_menu.config_spotify1_sizy=(iRoot["tema1"]["icons"]["spotify1"].get("sizy","0").asInt());
+ 
     config_menu.config_tidalx=(iRoot["tema1"]["icons"]["tidal"].get("x","0").asInt());
     config_menu.config_tidaly=(iRoot["tema1"]["icons"]["tidal"].get("y","0").asInt());
     config_menu.config_tidal_icon=(iRoot["tema1"]["icons"]["tidal"].get("icon_path","0").asString());
+    config_menu.config_tidal_sizx=(iRoot["tema1"]["icons"]["tidal"].get("sizx","0").asInt());
+    config_menu.config_tidal_sizy=(iRoot["tema1"]["icons"]["tidal"].get("sizy","0").asInt());
 
     config_menu.config_tidal1x=(iRoot["tema1"]["icons"]["tidal1"].get("x","0").asInt());
     config_menu.config_tidal1y=(iRoot["tema1"]["icons"]["tidal1"].get("y","0").asInt());
     config_menu.config_tidal1_icon=(iRoot["tema1"]["icons"]["tidal1"].get("icon_path","0").asString());
+    config_menu.config_tidal1_sizx=(iRoot["tema1"]["icons"]["tidal1"].get("sizx","0").asInt());
+    config_menu.config_tidal1_sizy=(iRoot["tema1"]["icons"]["tidal1"].get("sizy","0").asInt());
 
     config_menu.config_radiox=(iRoot["tema1"]["icons"]["radio"].get("x","0").asInt());
     config_menu.config_radioy=(iRoot["tema1"]["icons"]["radio"].get("y","0").asInt());
     config_menu.config_radio_icon=(iRoot["tema1"]["icons"]["radio"].get("icon_path","0").asString());
+    config_menu.config_radio_sizx=(iRoot["tema1"]["icons"]["radio"].get("sizx","0").asInt());
+    config_menu.config_radio_sizy=(iRoot["tema1"]["icons"]["radio"].get("sizy","0").asInt());
 
     config_menu.config_radio1x=(iRoot["tema1"]["icons"]["radio1"].get("x","0").asInt());
     config_menu.config_radio1y=(iRoot["tema1"]["icons"]["radio1"].get("y","0").asInt());
     config_menu.config_radio1_icon=(iRoot["tema1"]["icons"]["radio1"].get("icon_path","0").asString());
+    config_menu.config_radio1_sizx=(iRoot["tema1"]["icons"]["radio1"].get("sizx","0").asInt());
+    config_menu.config_radio1_sizy=(iRoot["tema1"]["icons"]["radio1"].get("sizy","0").asInt());
+
+    config_menu.config_moviestreamx=(iRoot["tema1"]["icons"]["moviestream"].get("x","0").asInt());
+    config_menu.config_moviestreamy=(iRoot["tema1"]["icons"]["moviestream"].get("y","0").asInt());
+    config_menu.config_moviestream_icon=(iRoot["tema1"]["icons"]["moviestream"].get("icon_path","0").asString());
+    config_menu.config_moviestream_sizx=(iRoot["tema1"]["icons"]["moviestream"].get("sizx","0").asInt());
+    config_menu.config_moviestream_sizy=(iRoot["tema1"]["icons"]["moviestream"].get("sizy","0").asInt());
 
     config_menu.config_moviex=(iRoot["tema1"]["icons"]["movie"].get("x","0").asInt());
     config_menu.config_moviey=(iRoot["tema1"]["icons"]["movie"].get("y","0").asInt());
     config_menu.config_movie_icon=(iRoot["tema1"]["icons"]["movie"].get("icon_path","0").asString());
+    config_menu.config_movie_sizx=(iRoot["tema1"]["icons"]["movie"].get("sizx","0").asInt());
+    config_menu.config_movie_sizy=(iRoot["tema1"]["icons"]["movie"].get("sizy","0").asInt());
 
     config_menu.config_movie1x=(iRoot["tema1"]["icons"]["movie1"].get("x","0").asInt());
     config_menu.config_movie1y=(iRoot["tema1"]["icons"]["movie1"].get("y","0").asInt());
     config_menu.config_movie1_icon=(iRoot["tema1"]["icons"]["movie1"].get("icon_path","0").asString());
+    config_menu.config_movie1_sizx=(iRoot["tema1"]["icons"]["movie1"].get("sizx","0").asInt());
+    config_menu.config_movie1_sizy=(iRoot["tema1"]["icons"]["movie1"].get("sizy","0").asInt());
 
     config_menu.config_recordedx=(iRoot["tema1"]["icons"]["recorded"].get("x","0").asInt());
     config_menu.config_recordedy=(iRoot["tema1"]["icons"]["recorded"].get("y","0").asInt());
     config_menu.config_recorded_icon=(iRoot["tema1"]["icons"]["recorded"].get("icon_path","0").asString());
+    config_menu.config_recorded_sizx=(iRoot["tema1"]["icons"]["recorded"].get("sizx","0").asInt());
+    config_menu.config_recorded_sizy=(iRoot["tema1"]["icons"]["recorded"].get("sizy","0").asInt());
 
     config_menu.config_recorded1x=(iRoot["tema1"]["icons"]["recorded1"].get("x","0").asInt());
     config_menu.config_recorded1y=(iRoot["tema1"]["icons"]["recorded1"].get("y","0").asInt());
     config_menu.config_recorded1_icon=(iRoot["tema1"]["icons"]["recorded1"].get("icon_path","0").asString());
+    config_menu.config_recorded1_sizx=(iRoot["tema1"]["icons"]["recorded1"].get("sizx","0").asInt());
+    config_menu.config_recorded1_sizy=(iRoot["tema1"]["icons"]["recorded1"].get("sizy","0").asInt());
 
     config_menu.config_closex=(iRoot["tema1"]["icons"]["close"].get("x","0").asInt());
     config_menu.config_closey=(iRoot["tema1"]["icons"]["close"].get("y","0").asInt());
     config_menu.config_close_icon=(iRoot["tema1"]["icons"]["close"].get("icon_path","0").asString());
+    config_menu.config_close_sizx=(iRoot["tema1"]["icons"]["close"].get("sizx","0").asInt());
+    config_menu.config_close_sizy=(iRoot["tema1"]["icons"]["close"].get("sizy","0").asInt());
 
     config_menu.config_setupx=(iRoot["tema1"]["icons"]["setup"].get("x","0").asInt());
     config_menu.config_setupy=(iRoot["tema1"]["icons"]["setup"].get("y","0").asInt());
     config_menu.config_setup_icon=(iRoot["tema1"]["icons"]["setup"].get("icon_path","0").asString());
+    config_menu.config_setup_sizx=(iRoot["tema1"]["icons"]["setup"].get("sizx","0").asInt());
+    config_menu.config_setup_sizy=(iRoot["tema1"]["icons"]["setup"].get("sizy","0").asInt());
 
     config_menu.config_loadingx=(iRoot["tema1"]["icons"]["loading"].get("x","0").asInt());
     config_menu.config_loadingy=(iRoot["tema1"]["icons"]["loading"].get("y","0").asInt());
@@ -11143,21 +12113,36 @@ int team_settings_load() {
     config_menu.config_playinfox=(iRoot["tema1"]["icons"]["playinfo_icon"].get("x","0").asInt());
     config_menu.config_playinfoy=(iRoot["tema1"]["icons"]["playinfo_icon"].get("y","0").asInt());
     config_menu.config_playinfo_icon=(iRoot["tema1"]["icons"]["playinfo_icon"].get("icon_path","0").asString());
+    config_menu.config_playinfo_sizx=(iRoot["tema1"]["icons"]["playinfo_icon"].get("sizx","0").asInt());
+    config_menu.config_playinfo_sizy=(iRoot["tema1"]["icons"]["playinfo_icon"].get("sizy","0").asInt());
 
     config_menu.config_downx=(iRoot["tema1"]["icons"]["down"].get("x","0").asInt());
     config_menu.config_downy=(iRoot["tema1"]["icons"]["down"].get("y","0").asInt());
     config_menu.config_down_icon=(iRoot["tema1"]["icons"]["down"].get("icon_path","0").asString());
+    config_menu.config_down_sizx=(iRoot["tema1"]["icons"]["down"].get("sizx","0").asInt());
+    config_menu.config_down_sizy=(iRoot["tema1"]["icons"]["down"].get("sizy","0").asInt());
 
     config_menu.config_upx=(iRoot["tema1"]["icons"]["up"].get("x","0").asInt());
     config_menu.config_upy=(iRoot["tema1"]["icons"]["up"].get("y","0").asInt());
     config_menu.config_up_icon=(iRoot["tema1"]["icons"]["up"].get("icon_path","0").asString());
+    config_menu.config_up_sizx=(iRoot["tema1"]["icons"]["up"].get("sizx","0").asInt());
+    config_menu.config_up_sizy=(iRoot["tema1"]["icons"]["up"].get("sizy","0").asInt());
 
+    config_menu.config_search_activex=(iRoot["tema1"]["icons"]["search"].get("x","0").asInt());
+    config_menu.config_search_activey=(iRoot["tema1"]["icons"]["search"].get("y","0").asInt());
+    config_menu.config_search_icon=(iRoot["tema1"]["icons"]["search"].get("icon_path","0").asString());
+    config_menu.config_search_active_sizx=(iRoot["tema1"]["icons"]["search"].get("sizx","0").asInt());
+    config_menu.config_search_active_sizy=(iRoot["tema1"]["icons"]["search"].get("sizy","0").asInt());
+
+    // Musicplayer
     config_menu.config_musicplayer_coverx=(iRoot["tema1"]["icons"]["musicplayer_info_cover"].get("x","0").asInt());
     config_menu.config_musicplayer_covery=(iRoot["tema1"]["icons"]["musicplayer_info_cover"].get("y","0").asInt());
     config_menu.config_musicplayer_cover_sizx=(iRoot["tema1"]["icons"]["musicplayer_info_cover"].get("sizx","0").asInt());
     config_menu.config_musicplayer_cover_sizy=(iRoot["tema1"]["icons"]["musicplayer_info_cover"].get("sizy","0").asInt());
     config_menu.config_musicplayer_infox=(iRoot["tema1"]["icons"]["musicplayer_info"].get("x","0").asInt());
     config_menu.config_musicplayer_infoy=(iRoot["tema1"]["icons"]["musicplayer_info"].get("y","0").asInt());
+    config_menu.config_musicplayer_sizx=(iRoot["tema1"]["icons"]["musicplayer_info"].get("sizx","0").asInt());
+    config_menu.config_musicplayer_sizy=(iRoot["tema1"]["icons"]["musicplayer_info"].get("sizy","0").asInt());
     config_menu.config_musicplayer_info_icon=(iRoot["tema1"]["icons"]["musicplayer_info"].get("icon_path","0").asString());
     config_menu.config_musicplayer_ff_button_posx=(iRoot["tema1"]["icons"]["musicplayer_ff_button"].get("x","0").asInt());
     config_menu.config_musicplayer_ff_button_posy=(iRoot["tema1"]["icons"]["musicplayer_ff_button"].get("y","0").asInt());
@@ -11176,6 +12161,43 @@ int team_settings_load() {
     config_menu.config_musicplayer_stop_button_sizx=(iRoot["tema1"]["icons"]["musicplayer_stop_button"].get("sizx","0").asInt());
     config_menu.config_musicplayer_stop_button_sizy=(iRoot["tema1"]["icons"]["musicplayer_stop_button"].get("sizy","0").asInt());
 
+    config_menu.config_musicplayer_artist_text_x=(iRoot["tema1"]["icons"]["musicplayer_artist_text"].get("x","0").asInt());
+    config_menu.config_musicplayer_artist_text_y=(iRoot["tema1"]["icons"]["musicplayer_artist_text"].get("y","0").asInt());  
+    config_menu.config_musicplayer_song_name_text_x=(iRoot["tema1"]["icons"]["musicplayer_song_name_text"].get("x","0").asInt());
+    config_menu.config_musicplayer_song_name_text_y=(iRoot["tema1"]["icons"]["musicplayer_song_name_text"].get("y","0").asInt());
+    config_menu.config_musicplayer_song_albumname_text_x=(iRoot["tema1"]["icons"]["musicplayer_album_name_text"].get("x","0").asInt());
+    config_menu.config_musicplayer_song_albumname_text_y=(iRoot["tema1"]["icons"]["musicplayer_album_name_text"].get("y","0").asInt());
+    config_menu.config_musicplayer_song_bitrate_text_x=(iRoot["tema1"]["icons"]["musicplayer_bitrate_text"].get("x","0").asInt());
+    config_menu.config_musicplayer_song_bitrate_text_y=(iRoot["tema1"]["icons"]["musicplayer_bitrate_text"].get("y","0").asInt());
+    config_menu.config_musicplayer_song_time_text_x=(iRoot["tema1"]["icons"]["musicplayer_time_text"].get("x","0").asInt());
+    config_menu.config_musicplayer_song_time_text_y=(iRoot["tema1"]["icons"]["musicplayer_time_text"].get("y","0").asInt());
+    config_menu.config_musicplayer_songs_antal_text_x=(iRoot["tema1"]["icons"]["musicplayer_songs_antal_text"].get("x","0").asInt());
+    config_menu.config_musicplayer_songs_antal_text_y=(iRoot["tema1"]["icons"]["musicplayer_songs_antal_text"].get("y","0").asInt());
+
+    // ask open dir or play music
+    config_menu.config_ask_open_dir_or_play_music_x=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music"].get("x","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_y=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music"].get("y","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_sizex=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music"].get("sizex","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_sizey==(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music"].get("sizey","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_nr_of_songs_text_x=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music_nr_of_songs_text"].get("x","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_nr_of_songs_text_y=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music_nr_of_songs_text"].get("y","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_icon_x=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music_icon"].get("x","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_icon_y=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music_icon"].get("y","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_icon_sizex=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music_icon"].get("sizex","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_icon_sizey=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music_icon"].get("sizey","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_play_icon_x=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music_play_icon"].get("x","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_play_icon_y=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music_play_icon"].get("y","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_play_icon_sizex=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music_play_icon"].get("sizex","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_play_icon_sizey=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music_play_icon"].get("sizey","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_swap_icon_x=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music_swap_icon"].get("x","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_swap_icon_y=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music_swap_icon"].get("y","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_swap_icon_sizex=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music_swap_icon"].get("sizex","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_swap_icon_sizey=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music_swap_icon"].get("sizey","0").asInt());
+    config_menu.config_ask_open_dir_or_play_music_background=(iRoot["tema1"]["icons"]["ask_open_dir_or_play_music"].get("background","0").asString());
+    
+
+    
+    // Spotifyplayer
     config_menu.config_spotifyplayer_infox=(iRoot["tema1"]["icons"]["spotifyplayer_info"].get("x","0").asInt());
     config_menu.config_spotifyplayer_infoy=(iRoot["tema1"]["icons"]["spotifyplayer_info"].get("y","0").asInt());
     config_menu.config_spotifyplayer_coverx=(iRoot["tema1"]["icons"]["spotifyplayer_info_cover"].get("x","0").asInt());
@@ -11200,6 +12222,7 @@ int team_settings_load() {
     config_menu.config_spotifyplayer_stop_button_sizx=(iRoot["tema1"]["icons"]["spotifyplayer_stop_button"].get("sizx","0").asInt());
     config_menu.config_spotifyplayer_stop_button_sizy=(iRoot["tema1"]["icons"]["spotifyplayer_stop_button"].get("sizy","0").asInt());
 
+    // Tidalplayer
     config_menu.config_tidalplayer_infox=(iRoot["tema1"]["icons"]["tidalplayer_info"].get("x","0").asInt());
     config_menu.config_tidalplayer_infoy=(iRoot["tema1"]["icons"]["tidalplayer_info"].get("y","0").asInt());
     config_menu.config_tidalplayer_info_icon=(iRoot["tema1"]["icons"]["tidalplayer_info"].get("icon_path","0").asString());
@@ -11224,6 +12247,21 @@ int team_settings_load() {
     config_menu.config_tidalplayer_stop_button_sizx=(iRoot["tema1"]["icons"]["tidalplayer_stop_button"].get("sizx","0").asInt());
     config_menu.config_tidalplayer_stop_button_sizy=(iRoot["tema1"]["icons"]["tidalplayer_stop_button"].get("sizy","0").asInt());
 
+    config_menu.config_tidalplayer_artist_text_x=(iRoot["tema1"]["icons"]["tidalplayer_artist_text"].get("x","0").asInt());
+    config_menu.config_tidalplayer_artist_text_y=(iRoot["tema1"]["icons"]["tidalplayer_artist_text"].get("y","0").asInt());
+    config_menu.config_tidalplayer_song_name_text_x=(iRoot["tema1"]["icons"]["tidalplayer_song_name_text"].get("x","0").asInt());
+    config_menu.config_tidalplayer_song_name_text_y=(iRoot["tema1"]["icons"]["tidalplayer_song_name_text"].get("y","0").asInt());
+    config_menu.config_tidalplayer_song_albumname_text_x=(iRoot["tema1"]["icons"]["tidalplayer_album_name_text"].get("x","0").asInt());
+    config_menu.config_tidalplayer_song_albumname_text_y=(iRoot["tema1"]["icons"]["tidalplayer_album_name_text"].get("y","0").asInt());
+    config_menu.config_tidalplayer_song_bitrate_text_x=(iRoot["tema1"]["icons"]["tidalplayer_bitrate_text"].get("x","0").asInt());
+    config_menu.config_tidalplayer_song_bitrate_text_y=(iRoot["tema1"]["icons"]["tidalplayer_bitrate_text"].get("y","0").asInt());
+    config_menu.config_tidalplayer_song_time_text_x=(iRoot["tema1"]["icons"]["tidalplayer_time_text"].get("x","0").asInt());
+    config_menu.config_tidalplayer_song_time_text_y=(iRoot["tema1"]["icons"]["tidalplayer_time_text"].get("y","0").asInt());
+    config_menu.config_tidalplayer_songs_antal_text_x=(iRoot["tema1"]["icons"]["tidalplayer_songs_antal_text"].get("x","0").asInt());
+    config_menu.config_tidalplayer_songs_antal_text_y=(iRoot["tema1"]["icons"]["tidalplayer_songs_antal_text"].get("y","0").asInt());
+    
+
+    // Radioplayer
     config_menu.config_radioplayer_infox=(iRoot["tema1"]["icons"]["radioplayer_info"].get("x","0").asInt());
     config_menu.config_radioplayer_infoy=(iRoot["tema1"]["icons"]["radioplayer_info"].get("y","0").asInt());
     config_menu.config_radioplayer_info_icon=(iRoot["tema1"]["icons"]["radioplayer_info"].get("icon_path","0").asString());
@@ -11249,6 +12287,17 @@ int team_settings_load() {
     config_menu.config_radioplayer_stop_button_posy=(iRoot["tema1"]["icons"]["radioplayer_stop_button"].get("y","0").asInt());
     config_menu.config_radioplayer_stop_button_sizx=(iRoot["tema1"]["icons"]["radioplayer_stop_button"].get("sizx","0").asInt());
     config_menu.config_radioplayer_stop_button_sizy=(iRoot["tema1"]["icons"]["radioplayer_stop_button"].get("sizy","0").asInt());
+
+    config_menu.config_radioplayer_artist_text_x=(iRoot["tema1"]["icons"]["radioplayer_artist_text"].get("x","0").asInt());
+    config_menu.config_radioplayer_artist_text_y=(iRoot["tema1"]["icons"]["radioplayer_artist_text"].get("y","0").asInt());
+    config_menu.config_radioplayer_song_name_text_x=(iRoot["tema1"]["icons"]["radioplayer_song_name_text"].get("x","0").asInt());
+    config_menu.config_radioplayer_song_name_text_y=(iRoot["tema1"]["icons"]["radioplayer_song_name_text"].get("y","0").asInt());
+    config_menu.config_radioplayer_song_albumname_text_x=(iRoot["tema1"]["icons"]["radioplayer_album_name_text"].get("x","0").asInt());
+    config_menu.config_radioplayer_song_albumname_text_y=(iRoot["tema1"]["icons"]["radioplayer_album_name_text"].get("y","0").asInt());
+    config_menu.config_radioplayer_song_bitrate_text_x=(iRoot["tema1"]["icons"]["radioplayer_bitrate_text"].get("x","0").asInt());
+    config_menu.config_radioplayer_song_bitrate_text_y=(iRoot["tema1"]["icons"]["radioplayer_bitrate_text"].get("y","0").asInt());
+    config_menu.config_radioplayer_song_time_text_x=(iRoot["tema1"]["icons"]["radioplayer_time_text"].get("x","0").asInt());
+    config_menu.config_radioplayer_song_time_text_y=(iRoot["tema1"]["icons"]["radioplayer_time_text"].get("y","0").asInt());
 
     config_menu.config_mediaplayer_info_icon=(iRoot["tema1"]["icons"]["mediaplayer_info"].get("icon_path","0").asString());
     config_menu.config_mediaplayer_coverx=(iRoot["tema1"]["icons"]["mediaplayer_info_cover"].get("x","0").asInt());
@@ -11324,57 +12373,111 @@ int team_settings_load() {
     config_menu.config_tv_main_window_sizex=(iRoot["tema1"]["icons"]["tv_main_window"].get("window_sizex","0").asInt());
     config_menu.config_tv_main_window_sizey=(iRoot["tema1"]["icons"]["tv_main_window"].get("window_sizey","0").asInt());
 
+    config_menu.config_streamplayer_info_icon=(iRoot["tema1"]["icons"]["streamplayer_info"].get("icon_path","0").asString());
+    config_menu.config_streamplayer_coverx=(iRoot["tema1"]["icons"]["streamplayer_info_cover"].get("x","0").asInt());
+    config_menu.config_streamplayer_covery=(iRoot["tema1"]["icons"]["streamplayer_info_cover"].get("y","0").asInt());
+    config_menu.config_streamplayer_cover_sizx=(iRoot["tema1"]["icons"]["streamplayer_info_cover"].get("sizx","0").asInt());
+    config_menu.config_streamplayer_cover_sizy=(iRoot["tema1"]["icons"]["streamplayer_info_cover"].get("sizy","0").asInt());
+    config_menu.config_streamplayer_ff_button_posx=(iRoot["tema1"]["icons"]["streamplayer_ff_button"].get("x","0").asInt());
+    config_menu.config_streamplayer_ff_button_posy=(iRoot["tema1"]["icons"]["streamplayer_ff_button"].get("y","0").asInt());
+    config_menu.config_streamplayer_ff_button_sizx=(iRoot["tema1"]["icons"]["streamplayer_ff_button"].get("sizx","0").asInt());
+    config_menu.config_streamplayer_ff_button_sizy=(iRoot["tema1"]["icons"]["streamplayer_ff_button"].get("sizy","0").asInt());
+    config_menu.config_streamplayer_bw_button_posx=(iRoot["tema1"]["icons"]["streamplayer_bw_button"].get("x","0").asInt());
+    config_menu.config_streamplayer_bw_button_posy=(iRoot["tema1"]["icons"]["streamplayer_bw_button"].get("y","0").asInt());
+    config_menu.config_streamplayer_bw_button_sizx=(iRoot["tema1"]["icons"]["streamplayer_bw_button"].get("sizx","0").asInt());
+    config_menu.config_streamplayer_bw_button_sizy=(iRoot["tema1"]["icons"]["streamplayer_bw_button"].get("sizy","0").asInt());
+
+    config_menu.config_streamplayer_name_text_x=(iRoot["tema1"]["icons"]["streamplayer_name_text"].get("x","0").asInt());
+    config_menu.config_streamplayer_name_text_y=(iRoot["tema1"]["icons"]["streamplayer_name_text"].get("y","0").asInt());
+    config_menu.config_streamplayer_desc_text_x=(iRoot["tema1"]["icons"]["streamplayer_desc_text"].get("x","0").asInt());
+    config_menu.config_streamplayer_desc_text_y=(iRoot["tema1"]["icons"]["streamplayer_desc_text"].get("y","0").asInt());
+    config_menu.config_streamplayer_status_text_x=(iRoot["tema1"]["icons"]["streamplayer_status_text"].get("x","0").asInt());
+    config_menu.config_streamplayer_status_text_y=(iRoot["tema1"]["icons"]["streamplayer_status_text"].get("y","0").asInt());
+    config_menu.config_streamplayer_playtime_text_x=(iRoot["tema1"]["icons"]["streamplayer_playtime_text"].get("x","0").asInt());
+    config_menu.config_streamplayer_playtime_text_y=(iRoot["tema1"]["icons"]["streamplayer_playtime_text"].get("y","0").asInt());
+
     
+    config_menu.config_streamplayer_play_button_posx=(iRoot["tema1"]["icons"]["streamplayer_play_button"].get("x","0").asInt());
+    config_menu.config_streamplayer_play_button_posy=(iRoot["tema1"]["icons"]["streamplayer_play_button"].get("y","0").asInt());
+    config_menu.config_streamplayer_play_button_sizx=(iRoot["tema1"]["icons"]["streamplayer_play_button"].get("sizx","0").asInt());
+    config_menu.config_streamplayer_play_button_sizy=(iRoot["tema1"]["icons"]["streamplayer_play_button"].get("sizy","0").asInt());
+    config_menu.config_streamplayer_stop_button_posx=(iRoot["tema1"]["icons"]["streamplayer_stop_button"].get("x","0").asInt());
+    config_menu.config_streamplayer_stop_button_posy=(iRoot["tema1"]["icons"]["streamplayer_stop_button"].get("y","0").asInt());
+    config_menu.config_streamplayer_stop_button_sizx=(iRoot["tema1"]["icons"]["streamplayer_stop_button"].get("sizx","0").asInt());
+    config_menu.config_streamplayer_stop_button_sizy=(iRoot["tema1"]["icons"]["streamplayer_stop_button"].get("sizy","0").asInt());
+
+    config_menu.recordedview_recordings_overview_x=(iRoot["tema1"]["icons"]["recordedview_recordings_overview"].get("x","0").asInt());
+    config_menu.recordedview_recordings_overview_y=(iRoot["tema1"]["icons"]["recordedview_recordings_overview"].get("y","0").asInt());
+    config_menu.recordedview_recordings_overview_sizx=(iRoot["tema1"]["icons"]["recordedview_recordings_overview"].get("sizx","0").asInt());    
+    config_menu.recordedview_recordings_overview_sizy=(iRoot["tema1"]["icons"]["recordedview_recordings_overview"].get("sizy","0").asInt());
+    config_menu.recordedview_recordings_episodeview_x=(iRoot["tema1"]["icons"]["recordedview_recordings_episodeview"].get("x","0").asInt());
+    config_menu.recordedview_recordings_episodeview_y=(iRoot["tema1"]["icons"]["recordedview_recordings_episodeview"].get("y","0").asInt());
+    config_menu.recordedview_recordings_episodeview_sizx=(iRoot["tema1"]["icons"]["recordedview_recordings_episodeview"].get("sizx","0").asInt());
+    config_menu.recordedview_recordings_episodeview_sizy=(iRoot["tema1"]["icons"]["recordedview_recordings_episodeview"].get("sizy","0").asInt());
+    config_menu.recordedview_recordings_infoview_x=(iRoot["tema1"]["icons"]["recordedview_recordings_infoview"].get("x","0").asInt());
+    config_menu.recordedview_recordings_infoview_y=(iRoot["tema1"]["icons"]["recordedview_recordings_infoview"].get("y","0").asInt());
+    config_menu.recordedview_recordings_infoview_sizx=(iRoot["tema1"]["icons"]["recordedview_recordings_infoview"].get("sizx","0").asInt());
+    config_menu.recordedview_recordings_infoview_sizy=(iRoot["tema1"]["icons"]["recordedview_recordings_infoview"].get("sizy","0").asInt());
   } catch (const std::exception &e) {
+
+    printf("Error parsing team json file.\n");
+    write_logfile(logfile,(char *) "Error parsing team json file.");
+
     config_menu.config_tema_path="tema2/";
 
     config_menu.config_tvguidex=1720;
-    config_menu.config_tvguidey=10;                    // 888
-    config_menu.config_tvguide_icon="tv";
+    config_menu.config_tvguidey=10;
+    config_menu.config_tvguide_icon="tv_button";
 
     config_menu.config_musicx=1720;
-    config_menu.config_musicy=220;    // 696;
+    config_menu.config_musicy=220;
     config_menu.config_music_icon="music_button1";
 
     config_menu.config_music_activex=1720;
-    config_menu.config_music_activey=220;       // 696;
+    config_menu.config_music_activey=220;
     config_menu.config_music_active_icon="music_button1";
 
     config_menu.config_mediax=1720;
-    config_menu.config_mediay=430;             // 696;
+    config_menu.config_mediay=430;
     config_menu.config_media_icon="stream_button";
 
     config_menu.config_media1x=1720;
-    config_menu.config_media1y=430;            // 696;
+    config_menu.config_media1y=430;
     config_menu.config_media1_icon="stream_button1";
 
     config_menu.config_spotifyx=1720;
-    config_menu.config_spotifyy=10;                // 888;
+    config_menu.config_spotifyy=10;
     config_menu.config_spotify_icon="spotify_button";
 
     config_menu.config_spotify1x=1720;
-    config_menu.config_spotify1y=220;                // 696;
+    config_menu.config_spotify1y=220;
     config_menu.config_spotify1_icon="spotify_button1";
 
     config_menu.config_tidalx=1720;
-    config_menu.config_tidaly=10+120;                  // 696;
+    config_menu.config_tidaly=10+120;
     config_menu.config_tidal_icon="tidal_button";
 
     config_menu.config_tidal1x=1720;
-    config_menu.config_tidal1y=220;                // 696;
+    config_menu.config_tidal1y=220;
     config_menu.config_tidal1_icon="tidal_button1";
 
     config_menu.config_radiox=1720;
-    config_menu.config_radioy=430;    // 504;
+    config_menu.config_radioy=430;
     config_menu.config_radio_icon="radio_button";
 
     config_menu.config_radio1x=1720;
-    config_menu.config_radio1y=220;         // 696;
+    config_menu.config_radio1y=220;
     config_menu.config_radio1_icon="radio_button1";
 
     config_menu.config_media_buttonx=1720;
     config_menu.config_media_buttony=504;
     config_menu.config_media_button_icon="media_button";
+
+    config_menu.config_moviestreamx=1720;
+    config_menu.config_moviestreamy=504;
+    config_menu.config_moviestream_icon="media_button";
+    config_menu.config_moviestream_sizx=200;
+    config_menu.config_moviestream_sizy=200;
 
 
     config_menu.config_moviex=1720;
@@ -11408,14 +12511,20 @@ int team_settings_load() {
     config_menu.config_playinfox=1720;
     config_menu.config_playinfoy=10; // 888
     config_menu.config_playinfo_icon="playinfo";
+    config_menu.config_playinfo_sizx=200;
+    config_menu.config_playinfo_sizy=200;
 
     config_menu.config_downx=1720;
     config_menu.config_downy=640;      // 312;
     config_menu.config_down_icon="pdown";
+    config_menu.config_down_sizx=200;
+    config_menu.config_down_sizy=200;
 
     config_menu.config_upx=1720;
     config_menu.config_upy=430;    // 504;
     config_menu.config_up_icon="pup";
+    config_menu.config_up_sizx=200;
+    config_menu.config_up_sizy=200;
 
     config_menu.config_musicplayer_infox=480;
     config_menu.config_musicplayer_infoy=520;
@@ -11460,13 +12569,23 @@ int team_settings_load() {
     config_menu.config_mediaplayer_sizy=320;
     config_menu.config_mediaplayer_info_icon="musicplayer-info";
 
+    // recorded view
+    config_menu.recordedview_recordings_overview_x=200;
+    config_menu.recordedview_recordings_overview_y=200;
+    config_menu.recordedview_recordings_overview_sizx=400;
+    config_menu.recordedview_recordings_overview_sizy=600;
+    config_menu.recordedview_recordings_episodeview_x=610;
+    config_menu.recordedview_recordings_episodeview_y=200;
+    config_menu.recordedview_recordings_episodeview_sizx=800;
+    config_menu.recordedview_recordings_episodeview_sizy=600;
+    config_menu.recordedview_recordings_infoview_x=200;
+    config_menu.recordedview_recordings_infoview_y=810;
+    config_menu.recordedview_recordings_infoview_sizx=1210;
+    config_menu.recordedview_recordings_infoview_sizy=200;
+
     config_menu.config_exitx=0;
     config_menu.config_exity=0;
     config_menu.config_exit_icon="exit";
-
-    // config_menu.config_radio_or_music_oversigtx=(iRoot["tema1"]["icons"]["radio_or_music"].get("icon_path","0").asInt());
-    // config_menu.config_radio_or_music_oversigty=(iRoot["tema1"]["icons"]["radio_or_music"].get("icon_path","0").asInt());
-    // config_menu.config_radio_or_music_oversigt_icon=(iRoot["tema1"]["icons"]["radio_or_music"].get("icon_path","0").asString());
 
     config_menu.config_music_main_windowx=0;
     config_menu.config_music_main_windowy=0;
@@ -11514,6 +12633,7 @@ int team_settings_load() {
     config_menu.config_tv_main_windowy=0;
     config_menu.config_tv_main_window_sizex=1920;
     config_menu.config_tv_main_window_sizey=1080;
+
     return 0;
   }
   return(1);
@@ -11532,7 +12652,7 @@ int team_settings_load() {
 void loadgfx() {
     unsigned int i;
     std::string temapath="";
-    printf ("Loading init graphic.\n");    
+    printf ("Loading init graphic.\n");
     if (tema == 1) temapath="/opt/mythtv-controller/tema1/"; else
     if (tema == 2) temapath="/opt/mythtv-controller/tema2/"; else
     if (tema == 3) temapath="/opt/mythtv-controller/tema3/"; else
@@ -11542,11 +12662,15 @@ void loadgfx() {
     if (tema == 7) temapath="/opt/mythtv-controller/tema7/"; else
     if (tema == 8) temapath="/opt/mythtv-controller/tema8/"; else
     if (tema == 9) temapath="/opt/mythtv-controller/tema9/"; else
-    if (tema == 10) temapath="/opt/mythtv-controller/tema10/"; else {
+    if (tema == 10) temapath="/opt/mythtv-controller/tema10/"; else 
+    if (tema == 11) temapath="/opt/mythtv-controller/tema11/"; else
+    if (tema == 12) temapath="/opt/mythtv-controller/tema12/"; else
+    if (tema == 13) temapath="/opt/mythtv-controller/tema13/"; else
+    if (tema == 14) temapath="/opt/mythtv-controller/tema14/"; else
+    if (tema == 15) temapath="/opt/mythtv-controller/tema15/"; else {
       // default tema
-      // strcpy(temapath,"tema1/");
-      temapath="tema1/";
-      tema=1;
+      temapath="/opt/mythtv-controller/tema2/";
+      tema=2;
     }
     _textureIdpup           = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "buttons/",(char *) config_menu.config_up_icon.c_str());
     _textureIdpdown         = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "buttons/",(char *) config_menu.config_down_icon.c_str());
@@ -11566,12 +12690,14 @@ void loadgfx() {
     moviebutton_2           = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "buttons/",(char *) config_menu.config_media_button_icon.c_str() );
     _texturesetupmenu   	  = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "buttons/",(char *) config_menu.config_setup_icon.c_str());
     _texturesetupmenu_select= loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "buttons/",(char *) config_menu.config_setup_selected_icon.c_str());
-    streambutton_2          = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "buttons/",(char *) "stream_button1"); // "stream_button");
+    // streambutton_2          = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "buttons/",(char *) "stream_button1"); // "stream_button");
     radiobutton1            = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "buttons/",(char *) config_menu.config_radio1_icon.c_str());
     _textureIdmusic         = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "buttons/",(char *) config_menu.config_music_icon.c_str());
     _textureIdmusic_aktiv   = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "buttons/",(char *) config_menu.config_music_active_icon.c_str());
     _textureIdloading       = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "images/",(char *) config_menu.config_loading_icon.c_str()); //
+    _textureIdwifistatus    = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "images/",(char *) "wifi_status_win"); //
     _textureId_dir          = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "dir1");
+    _textureId_dir_radio    = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "dir5");
     _textureIdback          = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "back-icon");
     onlineradio320          = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "onlineradio320");
     _textureclosemain      	= loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "images/",(char *) config_menu.config_closemain_icon.c_str()); // "closemain");
@@ -11580,7 +12706,7 @@ void loadgfx() {
     playing_tidal_icon_texture = loadTexture((char *) config_playing_record_icon.c_str());
     _texturetidalplayer     = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "images/",(char *) config_menu.config_tidalplayer_info_icon.c_str());  //
     _textureradioplayer     = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "images/",(char *) config_menu.config_tidalplayer_info_icon.c_str());  //
-    _textureId28          	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "dirplaylist");
+    // _textureId28          	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "dirplaylist");
     big_search_bar          = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "big_search_bar");
     music_big_search_bar_artist = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "tidal_big_search_bar_artist");
     music_big_search_bar_album = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "tidal_big_search_bar_album");
@@ -11627,6 +12753,11 @@ void loadgfx() {
     screenshot8           = loadTexture ((char *) "images/screenshot8.png");
     screenshot9           = loadTexture ((char *) "images/screenshot9.png");
     screenshot10          = loadTexture ((char *) "images/screenshot10.png");
+    screenshot11          = loadTexture ((char *) "images/screenshot11.png");
+    screenshot12          = loadTexture ((char *) "images/screenshot12.png");
+    screenshot13          = loadTexture ((char *) "images/screenshot13.png");
+    screenshot14          = loadTexture ((char *) "images/screenshot14.png");
+    screenshot15          = loadTexture ((char *) "images/screenshot15.png");
     _texturelock        	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "lock");
     setuptexture         	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setup");
     texturedot            = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "dot");
@@ -11653,10 +12784,8 @@ void loadgfx() {
     _texturetidalloading    = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "tidalplayer-loading");
     spotify_search          = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "buttons/",(char *) config_menu.config_search_icon.c_str());     // "search");
     spotify_search_back     = loadgfxfile((char *) config_menu.config_tema_path.c_str(),(char *) "buttons/",(char *) config_menu.config_search_back_icon.c_str());     // "search_back");
-
     setupsoundback      	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setup-soundback");
     setupsqlback        	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setupsqlback");
-    setuptorrent_background = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setuptorrent_background");
     setuptemaback       	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setuptemaback");
     setupnetworkback    	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setupnetworkback");
     setupnetworkwlanback  = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setupnetworkwlanback");
@@ -11666,10 +12795,6 @@ void loadgfx() {
     setuprssback         	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setuprssback");
     torrent_background   	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "torrent_background");
     setuptidalback       	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setuptidalscreen");
-    // recorded stuf
-    _textureId22         	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "recordedbox1");
-    _textureId23         	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "recordedbox2");
-    _textureId24         	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "recordedbox3");
     screensaverbox        = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "3d_brix");
     // main background
     _textureIdback_main   = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "background_main");
@@ -11689,7 +12814,6 @@ void loadgfx() {
     _textureId9_askbox   	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "askbox");
     _textureIdplayicon   	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "play");
     _textureopen         	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "open");
-    _textureclose        	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "close");
     _textureselect      	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "select");
     _texturetidalwait    	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "wait");
     _textureswap         	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "swap");
@@ -11703,6 +12827,8 @@ void loadgfx() {
 
     setuptvgraberback    	= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setuptvgraberback");
     setupbackend          = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setupbackend");
+    _texturesetupwifi     = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setupwifi");
+    _texturesetupabout     = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "setupabout");
     tvguide_last_hour_icon= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "tvguide_last_hour_icon");
     tvguide_next_hour_icon= loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "tvguide_next_hour_icon");
     ring_background       = loadgfxfile((char *) temapath.c_str(),(char *) "images/",(char *) "ring_background");
@@ -11727,12 +12853,14 @@ void freegfx() {
     glDeleteTextures(1, &_textureIdfilm_aktiv);
     glDeleteTextures(1, &moviebutton_2);
     glDeleteTextures(1, &_texturesetupmenu);
-    glDeleteTextures(1, &streambutton_2);
+    // glDeleteTextures(1, &streambutton_2);
     glDeleteTextures(1, &radiobutton1);
     glDeleteTextures(1, &_textureIdmusic);
     glDeleteTextures(1, &_textureIdmusic_aktiv);
     glDeleteTextures(1, &_textureIdloading);
+    glDeleteTextures(1, &_textureIdwifistatus);
     glDeleteTextures(1, &_textureId_dir);				      // cd/dir icon in music oversigt (hvis ingen cd cover findes)
+    glDeleteTextures(1, &_textureId_dir_radio);
     glDeleteTextures(1, &_textureIdback);
     glDeleteTextures(1, &onlineradio320);
     glDeleteTextures(1, &_textureclosemain);
@@ -11741,7 +12869,7 @@ void freegfx() {
     glDeleteTextures(1, &playing_tidal_icon_texture);
     glDeleteTextures(1, &_texturetidalplayer);
     glDeleteTextures(1, &_textureradioplayer);
-    glDeleteTextures(1, &_textureId28);
+    // glDeleteTextures(1, &_textureId28);
     glDeleteTextures(1, &music_big_search_bar_artist);       // big search bar used by tidal search
     glDeleteTextures(1, &music_big_search_bar_track);         // big search bar used by tidal search
     glDeleteTextures(1, &music_big_search_bar_album);
@@ -11787,6 +12915,11 @@ void freegfx() {
     glDeleteTextures(1, &screenshot8);
     glDeleteTextures(1, &screenshot9);
     glDeleteTextures(1, &screenshot10);
+    glDeleteTextures(1, &screenshot11);
+    glDeleteTextures(1, &screenshot12);
+    glDeleteTextures(1, &screenshot13);
+    glDeleteTextures(1, &screenshot14);
+    glDeleteTextures(1, &screenshot15);
     glDeleteTextures(1, &_texturelock);
     glDeleteTextures(1, &setuptexture);
     glDeleteTextures(1, &texturedot);
@@ -11827,9 +12960,6 @@ void freegfx() {
     glDeleteTextures(1, &torrent_background);
     glDeleteTextures(1, &setuptidalback);
 
-    glDeleteTextures(1, &_textureId22);
-    glDeleteTextures(1, &_textureId23);
-    glDeleteTextures(1, &_textureId24);
     glDeleteTextures(1, &screensaverbox);
     glDeleteTextures(1, &_textureIdback_main);
     // music oversigt background
@@ -11854,6 +12984,8 @@ void freegfx() {
     glDeleteTextures(1, &_tvrecordbutton);
     glDeleteTextures(1, &setuptvgraberback);
     glDeleteTextures(1, &setupbackend);
+    glDeleteTextures(1, &_texturesetupwifi);
+    glDeleteTextures(1, &_texturesetupabout);
     glDeleteTextures(1, &tvguide_last_hour_icon);
     glDeleteTextures(1, &tvguide_next_hour_icon);
     glDeleteTextures(1, &ring_background);
@@ -11930,15 +13062,42 @@ void datainfoloader_webserver_v2() {
       // update from search
       // tidal_oversigt.searchtype=1;
       tidal_oversigt.searchtype=1;
+
+      // std::thread tsearch_thread(&tidal_class::opdatere_tidal_oversigt_searchtxt_online, &tidal_oversigt, keybuffer, 0);
+      
+      /*
+      int ttype;
       switch(tidal_oversigt.searchtype) {
-        case 0: tidal_oversigt.opdatere_tidal_oversigt_searchtxt_online(keybuffer,0);               // ALBUMS
+        case 0: ttype=0;
+                break;
+        case 1: ttype=1;
+                break;
+        case 2: ttype=2;
+                break;
+        default: ttype=0;
+                break;
+      }
+      std::thread tsearch_thread([obj = &tidal_oversigt, search = std::string(keybuffer), artt = ttype]() mutable {
+        obj->opdatere_tidal_oversigt_searchtxt_online(search.data(), artt);
+      });
+      tsearch_thread.join();
+      */        
+      
+      // opdatere_tidal_oversigt_searchtxt_online.detach();
+      
+      switch(tidal_oversigt.searchtype) {
+        case 0: // std::thread tsearch_thread(&tidal_class::opdatere_tidal_oversigt_searchtxt_online, &keybuffer,0);
+                // tsearch_thread.detach();
+                tidal_oversigt.opdatere_tidal_oversigt_searchtxt_online(keybuffer,0);               // ALBUMS
                 break;
         case 1: tidal_oversigt.opdatere_tidal_oversigt_searchtxt_online(keybuffer,1);               // ARTISTS
                 break;
         case 2: tidal_oversigt.opdatere_tidal_oversigt_searchtxt_online(keybuffer,2);               // TRACKS
                 break;
-        default:tidal_oversigt.opdatere_tidal_oversigt_searchtxt_online(keybuffer,0);               // ALBUMS
+        default: tidal_oversigt.opdatere_tidal_oversigt_searchtxt_online(keybuffer,0);               // ALBUMS
+
       }
+      
       // printf("Done Update tidal search result thread.\n");
       write_logfile(logfile,(char *) "Tidal done search result thread");
       tidal_oversigt.search_tidal_online_done=true;
@@ -12227,7 +13386,7 @@ int main(int argc,char** argv) {
       }
       // show version and exit
       if (strcmp(argv[1],"-v")==0) {
-        printf("\n\nVersion %s \n",SHOWVER);
+        printf("Version %s \n",SHOWVER);
         exit(0);
       }
     }
@@ -12298,7 +13457,12 @@ int main(int argc,char** argv) {
     printf("Renderer: %s\n",glGetString(GL_RENDERER));
     printf("Build: %s\n",build_str);
     init_ttf_fonts();
-    team_settings_load();
+    if (team_settings_load()==1) {
+      printf("Team settings loaded.\n");
+    } else {
+      printf("Team settings not loaded.\n");
+      exit(0);
+    }
     loadgfx();
     // load fonts
     if (myfont.Load("/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Regular.ttf",16)==false) {
@@ -12310,6 +13474,11 @@ int main(int argc,char** argv) {
     if (myfont_torrent_list.Load("/usr/share/fonts/truetype/Anonymous/Anonymous.ttf",18)==false) {
       myfont_torrent_list.Load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",18);
     }
+
+    if (myfont_torrent_options.Load("/usr/share/fonts/truetype/Anonymous/Anonymous.ttf",19)==false) {
+      myfont_torrent_options.Load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",19);
+    }
+
     if (myfont_torrent_overskrift.Load("/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Regular.ttf",32)==false) {
       myfont_torrent_overskrift.Load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",32);
     }
@@ -12323,28 +13492,39 @@ int main(int argc,char** argv) {
     if (myfont_search_bar.Load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",46)==false) {
       myfont_search_bar.Load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",46);
     }
-
+    // debug font
+    if (myfont_debug_font.Load("/usr/share/fonts/truetype/Anonymous/Anonymous.ttf",12)==false) {
+      myfont_debug_font.Load("/usr/share/fonts/truetype/Anonymous/Anonymous.ttf",12);
+    }
 
     if (create_radio_oversigt()) {
       int json_load_status=radiooversigt.load_radio_stations_from_json_file();    
       radiooversigt_antal = radiooversigt.opdatere_radio_oversigt();					// get numbers of radio stations
     }
 
-      // radiooversigt.load_radio_stations_gfx();
+    // radiooversigt.load_radio_stations_gfx();
     recorded_oversigt.opdatere_recorded_oversigt();
     film_oversigt.opdatere_film_oversigt(false);
     datainfoloader_music_v2();      // load music info
+    
     // get tvguide from dr proguide
     aktiv_tv_oversigt.get_dr_proguide(0); // 0 = idag 1 = imorgen osv.
     aktiv_tv_oversigt.get_dr_proguide(1);
     aktiv_tv_oversigt.get_dr_proguide(2);
-    // get local time
-    
     aktiv_tv_oversigt.opdatere_tv_oversigt((char*) "localhost",(char*) "mythtv",(char*) "bimmer");
-
+    // get local time
     thread t1(opdate_threadfunction); // start thread to update torrent
+    t1.detach();
     // thread for tidal update from the tidal api
     thread t2(datainfoloader_webserver_v2);
+    t2.detach();
+
+
+    // old ver
+    // wifinets.update_wifi_netlist();
+    // new thread running wifi update
+    std::thread t3(&wifinetdef::update_wifi_netlist, &wifinets);
+    t3.detach();
 
     if (full_screen) {
       glutFullScreen();                                // set full screen mode
@@ -12359,7 +13539,8 @@ int main(int argc,char** argv) {
     // glutDisplayFunc(DrawMovieWindow);
 
     glutIdleFunc(idle);
-    glutMouseFunc(handleMouse);                         // setup mousehandler
+    glutMouseFunc(handleMouse);                         // setup mousehandler    
+    glutPassiveMotionFunc(mouseMotion);
     glutMotionFunc(mouseMotion);                        // mouse
     glutKeyboardFunc(handleKeypress);                 // setup normal key handler
     glutSpecialFunc(handlespeckeypress);              // setup spacial key handler

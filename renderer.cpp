@@ -2,6 +2,7 @@
 #include <ft2build.h>
 #include <algorithm>
 #include <cmath>
+#include <unicode/utf8.h>
 #include "renderer.h"
 
 
@@ -16,7 +17,7 @@ bool MFont::Load(const char *filename, int pixelsize) {
     if(FT_New_Face(ft, filename, 0, &face))
         return false;
     FT_Set_Pixel_Sizes(face,0,pixelsize);
-    for(unsigned char c=0;c<240;c++) {
+    for(unsigned char c=0;c<255;c++) {
         if(FT_Load_Char(face,c,FT_LOAD_RENDER))
             continue;
         FT_GlyphSlot slot = face->glyph;
@@ -428,37 +429,42 @@ void Renderer::AddFilledLine(float x1,float y1, float x2,float y2, float width, 
 
 // Draw text
 // works
+// new ver. 2 
 
 void Renderer::AddText(MFont *font, float x, float y, const std::string &text, float r,float g,float b,float a) {
     float xpos = x;
-    for(unsigned char c : text) {
-        if (c >=128)
-            continue;
-        Character &ch = font->glyph[c];
-        if (!vertices.empty() && (!currentText || currentTexture != ch.TextureID)) {
+    const auto *bytes = reinterpret_cast<const uint8_t *>(text.data());
+    const auto length = text.size();
+    std::size_t pos = 0;
+
+    while (pos < length) {
+        UChar32 c;
+        U8_NEXT(bytes, pos, length, c);
+        if (c >= 0 && c < 32)
+          continue;
+        // Brug '?' ved ugyldig UTF-8 eller tegn uden for glyph-tabellen.
+        if (c < 0 || c > 255)
+          c = '?';
+        const Character &ch = font->glyph[c];
+        if (!vertices.empty() && (!currentText || currentTexture != ch.TextureID))
             Flush();
-        }       
         currentPrimitive = GL_TRIANGLES;
         currentText = true;
         currentTexture = ch.TextureID;
-        float xpos2 = xpos + ch.bearingX;
-        float ypos2 = y - ch.bearingY;
-        float w = ch.width;
-        float h = ch.height;
-        Vertex v[6] ={
-            {xpos2,   ypos2,     0,0,r,g,b,a},
-            {xpos2+w, ypos2,     1,0,r,g,b,a},
-            {xpos2+w, ypos2+h,   1,1,r,g,b,a},
-
-            {xpos2,   ypos2,     0,0,r,g,b,a},
-            {xpos2+w, ypos2+h,   1,1,r,g,b,a},
-            {xpos2,   ypos2+h,   0,1,r,g,b,a}
+        const float left   = xpos + ch.bearingX;
+        const float top    = y - ch.bearingY;
+        const float right  = left + ch.width;
+        const float bottom = top + ch.height;
+        const Vertex quad[6] = {
+            {left,  top,    0, 0, r, g, b, a},
+            {right, top,    1, 0, r, g, b, a},
+            {right, bottom, 1, 1, r, g, b, a},
+            {left,  top,    0, 0, r, g, b, a},
+            {right, bottom, 1, 1, r, g, b, a},
+            {left,  bottom, 0, 1, r, g, b, a}
         };
-        for(int i=0;i<6;i++)
-            vertices.push_back(v[i]);
-        // FreeType Advance er i 1/64 pixel
-        xpos += (ch.advance >> 6);
-
+        vertices.insert(vertices.end(), quad, quad + 6);
+        xpos += static_cast<float>(ch.advance) / 64.0f;
     }
 }
 
@@ -690,3 +696,80 @@ void Renderer::Flush() {
 }
 
 
+
+
+void Renderer::AddTextureRect3D(GLuint texture,float x, float y,float w, float h,float angleX, float angleY,float r, float g, float b, float a) {
+    if (texture == 0 || w <= 0.0f || h <= 0.0f)
+      return;
+    // Flush ved skift af tekstur eller primitive
+    if (!vertices.empty() && (currentText || currentTexture != texture || currentPrimitive != GL_TRIANGLES)) {
+      Flush();
+    }
+
+    currentPrimitive = GL_TRIANGLES;
+    currentText = false;
+    currentTexture = texture;
+
+    // Centrum af cover
+    const float cx = x + w * 0.5f;
+    const float cy = y + h * 0.5f;
+
+    // Halv bredde og højde
+    const float hw = w * 0.5f;
+    const float hh = h * 0.5f;
+
+    // Kameraafstand
+    const float camera = std::fmax(800.0f, std::hypot(w, h));
+
+    // Beregn sinus og cosinus én gang
+    const float sinX = std::sin(angleX);
+    const float cosX = std::cos(angleX);
+    const float sinY = std::sin(angleY);
+    const float cosY = std::cos(angleY);
+
+    struct Point3D {
+        float x;
+        float y;
+        float z;
+    };
+
+    // Rotation og perspektivprojektion
+    auto project = [&](float px, float py) -> Point3D
+    {
+        // Rotation omkring X-aksen
+        float ry = py * cosX;
+        float rz = py * sinX;
+
+        // Rotation omkring Y-aksen
+        float rx = px * cosY + rz * sinY;
+        float z  = -px * sinY + rz * cosY;
+
+        // Perspektiv
+        float scale = camera / (camera + z);
+
+        return Point3D{
+            cx + rx * scale,
+            cy + ry * scale,
+            z
+        };
+    };
+
+    // Beregn de fire hjørner
+    Point3D p1 = project(-hw, -hh);  // Top left
+    Point3D p2 = project( hw, -hh);  // Top right
+    Point3D p3 = project( hw,  hh);  // Bottom right
+    Point3D p4 = project(-hw,  hh);  // Bottom left
+
+    // To trekanter med tekstur
+    Vertex v[6] = {
+        {p1.x, p1.y, 0.0f, 0.0f, r,g,b,a},
+        {p2.x, p2.y, 1.0f, 0.0f, r,g,b,a},
+        {p3.x, p3.y, 1.0f, 1.0f, r,g,b,a},
+
+        {p1.x, p1.y, 0.0f, 0.0f, r,g,b,a},
+        {p3.x, p3.y, 1.0f, 1.0f, r,g,b,a},
+        {p4.x, p4.y, 0.0f, 1.0f, r,g,b,a}
+    };
+
+    vertices.insert(vertices.end(), v, v + 6);
+}

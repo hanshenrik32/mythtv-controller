@@ -22,8 +22,8 @@
 #include <mysql.h>
 
 // sound system
-#include "/opt/mythtv-controller/fmodstudioapi20311linux/api/core/inc/fmod.hpp"
-#include "/opt/mythtv-controller/fmodstudioapi20311linux/api/core/inc/fmod_errors.h"
+#include "/opt/mythtv-controller/fmodstudioapi20400linux/api/core/inc/fmod.hpp"
+#include "/opt/mythtv-controller/fmodstudioapi20400linux/api/core/inc/fmod_errors.h"
 
 // program include
 #include "renderer.h"
@@ -39,6 +39,10 @@
 extern Renderer renderer;
 extern FT_Face face;
 
+extern fmod_control fmod_system_view;
+
+extern std::vector<std::string> fmod_plugins;                         // fmod plugins
+extern std::vector<std::string> outputdevices;
 
 using namespace std;
 namespace fs = std::filesystem;
@@ -68,20 +72,21 @@ extern GLuint _textureId28;
 extern GLuint _textureId_cursor;
 
 
-
 extern FMOD::System    *sndsystem;
-
 
 extern MFont myfont;
 extern MFont myfont2;
+extern MFont myfont_mini;
 
-
+// extern char avalible_device[10][256];			                    // sound system devises list
+extern int setup_icon_over;
 
 // controll rss
 //
 rss_stream_class rssstreamoversigt;
 //
 
+extern int numbersofsoundsystems;
 
 extern bool hent_tv_channels;
 extern tv_graber_config  aktiv_tv_graber;
@@ -98,7 +103,7 @@ extern char configxbmcpass[256];                //
 extern char configxbmchost[256];                //
 extern char confighostname[256];                // host name
 extern char configbackend[20];					        // backend system xbmc/mythtv
-extern char confighostip[256];				        	// mysql host ip adress
+extern std::vector<ip_info> confighostip;		        	  // mysql host ip adress
 extern char confighostwlanname[256];				    // wlan name id
 extern char configpicturepath[256];             // path til pictures gallery source
 extern char configmusicpath[256];               // path til music source (found in sqlbase/mythtvbackend)
@@ -140,8 +145,6 @@ extern GLuint _texturekeysrss;
 extern GLuint _texturespotify;
 extern GLuint _texturetidal;
 extern GLuint _texturelock;			                  // en hænge lås
-extern GLuint setupkeysbar1;
-extern GLuint setupkeysbar2;
 extern GLuint setupsoundback;
 extern GLuint setupsqlback;
 extern GLuint setuptorrent_background;
@@ -149,6 +152,9 @@ extern GLuint setupnetworkback;
 extern GLuint setupnetworkwlanback;
 extern GLuint setupscreenback;
 extern GLuint setupbackend;
+extern GLuint _texturesetupwifi;
+extern GLuint _texturesetupabout;
+
 extern GLuint setuptemaback;                        //
 extern GLuint setupfontback;                        //
 extern GLuint setupkeysback;                        //
@@ -159,12 +165,12 @@ extern GLuint _textureclose;
 extern GLuint _textureselect;
 extern GLuint _texturetvgrabersetup;                //
 extern GLuint setupupdatebutton;
-extern GLuint screenshot1,screenshot2,screenshot3,screenshot4,screenshot5,screenshot6,screenshot7,screenshot8,screenshot9,screenshot10;
+extern GLuint screenshot1,screenshot2,screenshot3,screenshot4,screenshot5,screenshot6,screenshot7,screenshot8,screenshot9,screenshot10,screenshot11,screenshot12,screenshot13,screenshot14,screenshot15;
 extern int do_show_setup_select_linie;
 extern int tema;
 extern int screen_size;
 extern int configmythtvver;
-extern wifinetdef wifinets;
+extern wifinetdef wifinets;                                                     // wifi net class
 extern unsigned int setupwlanselectofset;                                       // valgte wlan nr i oversigt
 extern int orgwinsizey;                                                         // screen size
 extern int orgwinsizex;                                                         //
@@ -232,8 +238,6 @@ void drawPeakMarker(float cx, float cy, float value) {
         glVertex2f(x2, y2);
     glEnd();
 }
-
-
 
 // *****************************************************************************
 //
@@ -413,6 +417,11 @@ rss_stream_class::~rss_stream_class() {
 }
 
 
+// ***************************************************************************************
+//
+// return name
+//
+// ***************************************************************************************
 
 std::string rss_stream_class::get_stream_name_std(int nr) { 
   if ((nr>=0) && (nr < rss_source_feed_vector.size())) {
@@ -421,6 +430,11 @@ std::string rss_stream_class::get_stream_name_std(int nr) {
   return "";
 }
 
+// ***************************************************************************************
+//
+// return url
+//
+// ***************************************************************************************
 
 std::string rss_stream_class::get_stream_url_std(int nr) { 
   if ((nr>=0) && (nr < rss_source_feed_vector.size())) {
@@ -470,6 +484,7 @@ int rss_stream_class::load_rss_data() {
   } else write_logfile(logfile,(char *) "Error connect to mysql.");
   return(rss_source_feed_vector.size());
 }
+
 
 // ****************************************************************************************
 //
@@ -607,6 +622,118 @@ int rss_stream_class::set_stream_name(int nr,char *name) {
 //
 // ****************************************************************************************
 
+std::string select_system_resolution() {
+  char filenamepath[1024];
+  strcpy(filenamepath,"");
+  std::string filename="";
+  std::string popenstring="/usr/bin/zenity --list --title=\"Select Resolution\" --radiolist --column=\"Vælg\" --column=\"Type\" \
+  FALSE \"720p\" \
+  TRUE \"1080p\" \
+  FALSE \"4K\"";
+  FILE *f = popen(popenstring.c_str(), "r");
+  fgets(filenamepath, 1024, f);
+  if (!(f)) {
+    return "";
+  }
+  fclose(f);
+  if (strlen(filenamepath)>0) {
+    filename = filenamepath;
+  }
+  return(filename);
+}
+
+
+// ************************************************************************************************
+//
+//
+//
+// ************************************************************************************************
+
+std::string select_language() {
+  char filenamepath[1024];
+  strcpy(filenamepath,"");
+  std::string filename="";
+  std::string popenstring="/usr/bin/zenity --list --title=\"Select Language\" --radiolist --column=\"Vælg\" --column=\"Type\" \
+  FALSE \"English\" \
+  TRUE \"Dansk\" \
+  FALSE \"Tysk\" \
+  FALSE \"Arabi\" \
+  FALSE \"France\"";
+  FILE *f = popen(popenstring.c_str(), "r");
+  fgets(filenamepath, 1024, f);
+  if (!(f)) {
+    return "";
+  }
+  fclose(f);
+  if (strlen(filenamepath)>0) {
+    filename = filenamepath;
+  }
+  return(filename);
+}
+
+// ************************************************************************************************
+//
+//
+//
+// ************************************************************************************************
+
+std::string select_screen_timeout() {
+  char filenamepath[1024];
+  strcpy(filenamepath,"");
+  std::string filename="";
+  std::string popenstring="/usr/bin/zenity --list --title=\"Timeout min\" --radiolist --column=\"Vælg\" --column=\"Type\" \
+  FALSE \"5\" \
+  TRUE \"10\" \
+  FALSE \"20\" \
+  FALSE \"30\" \
+  FALSE \"60\" \
+  FALSE \"120\" \
+  FALSE \"Never\"";
+  FILE *f = popen(popenstring.c_str(), "r");
+  fgets(filenamepath, 1024, f);
+  if (!(f)) {
+    return "";
+  }
+  fclose(f);
+  if (strlen(filenamepath)>0) {
+    filename = filenamepath;
+  }
+  return(filename);
+}
+
+// ************************************************************************************************
+//
+//
+//
+// ************************************************************************************************
+
+std::string select_screen_mode() {
+  char filenamepath[1024];
+  strcpy(filenamepath,"");
+  std::string filename="";
+  std::string popenstring="/usr/bin/zenity --list --title=\"Full Screen\" --radiolist --column=\"Vælg\" --column=\"Type\" \
+  TRUE \"Yes\" \
+  FALSE \"No\"";
+  FILE *f = popen(popenstring.c_str(), "r");
+  fgets(filenamepath, 1024, f);
+  if (!(f)) {
+    return "";
+  }
+  fclose(f);
+  if (strlen(filenamepath)>0) {
+    filename = filenamepath;
+  }
+  return(filename);
+}
+
+
+// ************************************************************************************************
+//
+//
+//
+// ************************************************************************************************
+
+
 void show_setup_screen() {
   char resl[1024];
   int winsizx=1200;
@@ -617,7 +744,8 @@ void show_setup_screen() {
 
   renderer.AddTextureRect(0,setupscreenback, 300, 300, 850, 500,1,1,1,1);
   // close
-  renderer.AddTextureRect(40,_textureclose, 600, 700, 188, 81,1,1,1,1);
+  if (setup_icon_over==40) renderer.AddTextureRect(40,_textureclose, 600, 700, 188, 81,1,1,1,1);
+  else renderer.AddTextureRect(40,_textureclose, 600, 700, 188, 81,1,1,1,0.5f);
 
   switch(screen_size) {
       case 1: sprintf(resl,"1024 x 768 (720p)  ");
@@ -660,6 +788,16 @@ void show_setup_screen() {
   renderer.AddText(&myfont,450 ,450+(7*18) ,resl,1,1,1,1);
   sprintf(resl," Version  %s",glGetString(GL_VERSION));
   renderer.AddText(&myfont,450 ,450+(8*18) ,resl,1,1,1,1);
+  switch(do_show_setup_select_linie) {
+    case 0: showcoursornow(550 , 412 + (1*18) ,0);
+            break;
+    case 1: showcoursornow(550 , 412 + (2*18) ,0);
+            break;
+    case 2: showcoursornow(550 , 412 + (3*18) ,0);
+            break;
+    case 3: showcoursornow(550 , 412 + (5*18) ,0);
+            break;
+  }
 }
 
 
@@ -680,7 +818,12 @@ void show_setup_video() {
   // background
   renderer.AddTextureRect(0,setupscreenback, 300, 300, winsizx, winsizy,1,1,1,1);
   // close
-  renderer.AddTextureRect(40,_textureclose, xpos+300, ypos + 400, 188, 81,1,1,1,1);
+  if (setup_icon_over==40) {
+    renderer.AddTextureRect(40,_textureclose, xpos+300, ypos + 400, 188, 81,1,1,1,1);
+  } else {
+    renderer.AddTextureRect(40,_textureclose, xpos+300, ypos + 400, 188, 81,1,1,1,0.5f);
+  }
+
   renderer.AddText(&myfont2,xpos + 270 ,ypos + 50 ,"Player settings",1,1,1,1);
   // setup
   renderer.AddText(&myfont,xpos + 100 ,ypos + 150 ,"Videoplayer",1,1,1,1);
@@ -718,7 +861,7 @@ void show_setup_video() {
             break;
     case 3: showcoursornow(xpos + 240 ,ypos + 132 + (3*18),0);
             break;
-}
+  }
 }
 
 
@@ -737,15 +880,21 @@ void show_setup_tema() {
   int ypos=0;
   std::string tema_string;
   if (tema==1) tema_string="Tema 1";
-  if (tema==2) tema_string="Tema 2";
-  if (tema==3) tema_string="Tema 3";
-  if (tema==4) tema_string="Tema 4";
-  if (tema==5) tema_string="Tema 5";
-  if (tema==6) tema_string="Tema 6";
-  if (tema==7) tema_string="Tema 7";
-  if (tema==8) tema_string="Tema 8";
-  if (tema==9) tema_string="Tema 9";
-  if (tema==10) tema_string="Tema 10";
+  else if (tema==2) tema_string="Tema 2";
+  else if (tema==3) tema_string="Tema 3";
+  else if (tema==4) tema_string="Tema 4";
+  else if (tema==5) tema_string="Tema 5";
+  else if (tema==6) tema_string="Tema 6";
+  else if (tema==7) tema_string="Tema 7";
+  else if (tema==8) tema_string="Tema 8";
+  else if (tema==9) tema_string="Tema 9";
+  else if (tema==10) tema_string="Tema 10";
+  else if (tema==11) tema_string="Tema 11";
+  else if (tema==12) tema_string="Tema 12";
+  else if (tema==13) tema_string="Tema 13";
+  else if (tema==14) tema_string="Tema 14";
+  else if (tema==15) tema_string="Tema 15";
+  else tema_string="Tema 2";
   renderer.AddTextureRect(42,setupscreenback, 300, 300, 800, 650,1,1,1,1);
   renderer.AddText(&myfont2, 650, 330, tema_string ,1,1,1,1);
   switch(tema) {
@@ -779,9 +928,28 @@ void show_setup_tema() {
     case 10:
           renderer.AddTextureRect(41,screenshot10, 350, 330, 650, 500,1,1,1,1);
           break;
+    case 11:
+          renderer.AddTextureRect(41,screenshot11, 350, 330, 650, 500,1,1,1,1);
+          break;
+    case 12:
+          renderer.AddTextureRect(41,screenshot12, 350, 330, 650, 500,1,1,1,1);
+          break;
+    case 13:
+          renderer.AddTextureRect(41,screenshot13, 350, 330, 650, 500,1,1,1,1);
+          break;
+    case 14:
+          renderer.AddTextureRect(41,screenshot14, 350, 330, 650, 500,1,1,1,1);
+          break;
+    case 15:
+          renderer.AddTextureRect(41,screenshot15, 350, 330, 650, 500,1,1,1,1);
+          break;
   }
   // close
-  renderer.AddTextureRect(42,_textureclose, 600, 840, 188, 81,1,1,1,1);
+  if (setup_icon_over==40) {
+    renderer.AddTextureRect(40,_textureclose, 600, 840, 188, 81,1,1,1,1);
+  } else {
+    renderer.AddTextureRect(40,_textureclose, 600, 840, 188, 81,1,1,1,0.5f);
+  }
 }
 
 
@@ -798,11 +966,19 @@ void show_setup_font(int aktiv) {
   int visantal;
   static MFont SampleFont;
   int startofset=0;
-  if (aktiv>18) startofset=(aktiv-18);
+  if (aktiv>18) startofset=(aktiv-18);  
   renderer.AddTextureRect(0,setupfontback, 300, 300, 800, 650,1,1,1,1);
   // close
-  renderer.AddTextureRect(40,_textureclose, 700, 800, 188, 81,1,1,1,1);
-  renderer.AddTextureRect(41,_textureselect, 500, 800, 188, 81,1,1,1,1);
+  if (setup_icon_over==40) {
+    renderer.AddTextureRect(40,_textureclose, 700, 800, 188, 81,1,1,1,1);  
+  } else {
+    renderer.AddTextureRect(40,_textureclose, 700, 800, 188, 81,1,1,1,0.5f);
+  }
+  if (setup_icon_over==41) {
+    renderer.AddTextureRect(41,_textureselect, 500, 800, 188, 81,1,1,1,1);
+  } else {
+    renderer.AddTextureRect(41,_textureselect, 500, 800, 188, 81,1,1,1,0.5f);
+  }
   visantal=aktivfont.mastercount;
   if (visantal>20) visantal=20;
   for (i=0;i<visantal;i++) {
@@ -836,106 +1012,198 @@ void show_wlan_networks(int valgtnr) {
   int xpos=0;
   int ypos=0;
   // background
-  /*
-  glPushMatrix();
-  glTranslatef(0.0f, 0.0f, 0.0f);
-  //glBlendFunc(GL_ONE, GL_ONE);
-  glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-  glBindTexture(GL_TEXTURE_2D,setupnetworkwlanback);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f( (orgwinsizex/4),200 , 0.0);
-  glTexCoord2f(0, 1); glVertex3f( (orgwinsizex/4),800 , 0.0);
-  glTexCoord2f(1, 1); glVertex3f( (orgwinsizex/4)+800,800 , 0.0);
-  glTexCoord2f(1, 0); glVertex3f( (orgwinsizex/4)+800,200 , 0.0);
-  glEnd();
-  glPopMatrix();
-  winsizx=200;
-  winsizy=30;
-  xpos=300;
-  ypos=400;
-  i=0;
-  while ((i<wifinets.antal()) && (i<12)) {
-    if (i==valgtnr) {
-      glPushMatrix();
-      glTranslatef(600.0f, 400.0f, 0.0f);
-      glRasterPos2f(0.0f, 0.0f+(i*20.0f));
-      glColor3f(0.0f, 0.0f, 1.0f);
-      glBegin(GL_QUADS);
-      glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-      glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-      glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-      glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-      glEnd();
-      glPopMatrix();
-    }
-    glPushMatrix();
-    glDisable(GL_TEXTURE_2D);
-    glColor3f(1.0f, 1.0f, 1.0f);
-    glTranslatef(600.0f, 400.0f, 0.0f);
-    glRasterPos2f(0.0f, 0.0f+(i*20.0f));
-    wifinets.get_networkid(i,tmptxt);        	// get wlan name
-    myglprint4((char *) tmptxt);
-    glPopMatrix();
-    glPushMatrix();
-    wifinets.get_networksign(i,&si);        	// get wlan signal styrke
-    sprintf(tmptxt,"%d db",si);
-    //glRasterPos2f(6.0f, 0.8-(i*0.4f));
-    glTranslatef(600.0f, 400.0f, 0.0f);
-    glRasterPos2f(250.0f, 0.0f+(i*20.0f));
-    myglprint4((char *) tmptxt);
-    glPopMatrix();
-    winsizx=20;
-    winsizy=20;
-    xpos=0;
-    ypos=0;
-    if (wifinets.get_encryptstatus(i)==true) {
-      //glLoadIdentity();
-      glPushMatrix();
-      glEnable(GL_TEXTURE_2D);
-      glBindTexture(GL_TEXTURE_2D,_texturelock);
-      //glTranslatef(1.2f, 2.4f-(i*0.4f),-14.8f);
-      glTranslatef(550.0f, 260.0f+(i*20), 0.0f);
-      glColor3f(1.0f, 1.0f, 1.0f);
-      glBegin(GL_QUADS);
-      glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-      glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-      glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-      glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-      glEnd();
-      glPopMatrix();
-    }
-    i++;
-  }
-  if (wifinets.antal()==0) {
-    glDisable(GL_TEXTURE_2D);
-    myglprint4((char *) "No wifi networks avable.");
-  }
-  glPushMatrix();
-  // close buttons
-  glEnable(GL_TEXTURE_2D);
-  //glBlendFunc(GL_ONE, GL_ONE);
-  glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-  glColor3f(1.0f, 1.0f, 1.0f);
-//    glTranslatef(0.0f, 0.0f, 0.0f);
-  glBindTexture(GL_TEXTURE_2D,_textureclose);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  winsizx=188;
-  winsizy=81;
-  xpos=430;
-  ypos=90;
-  glLoadName(40);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  glPopMatrix();
-  */
 }
+
+
+// **********************************************************************************************
+//
+// About page view.
+//
+// **********************************************************************************************
+
+// ****************************************************************************************
+//
+// Funktion to draw lines of text in screen.
+//
+// ****************************************************************************************
+
+void old_setup_drawLinesOfTextfont(MFont *font,const std::string& text, float x, float y, float scale,int maxWidth,int maxlines,int color,bool center) {
+  std::istringstream stream(text);
+  std::string word;
+  std::string currentLine;
+  std::string formattext;
+  float yoffset=0.0f;
+  int linecount=0;
+  while (stream >> word) {
+    // Check if adding the word exceeds the maximum width then print the line
+    if (currentLine.length() + word.length() + 1 > maxWidth) {
+      if (currentLine.length()>0) {
+        if (center) formattext = fmt::format("{:^{}s}",currentLine,maxWidth);
+        else formattext = fmt::format("{}",currentLine);
+        renderer.AddText(font, x, y+yoffset  ,formattext,1,1,1,1);
+        currentLine = word; // Start a new line with the current word
+        linecount++;
+        yoffset+=18.0f;
+      } else {
+        currentLine = word; // Start a new line with the current word
+      }
+    } else {
+      if (!currentLine.empty()) {
+        currentLine += " "; // Add a space before the next word
+      }
+      currentLine += word; // Add the word to the current line
+    }
+    if (linecount>maxlines) break;
+  }
+    // Print any remaining text in the current line
+  if (linecount<=maxlines) {
+    if (!currentLine.empty()) {
+      if (currentLine.length()>maxWidth) currentLine.resize(maxWidth);
+      if (center) formattext = fmt::format("{:^{}s}",currentLine,maxWidth);
+      else formattext = fmt::format("^{}",currentLine,maxWidth);
+      renderer.AddText(font, x, y+yoffset  ,formattext,1,1,1,1);
+    }
+  }
+}
+
+
+void setup_drawLinesOfTextfont(MFont *font, const std::string& text,float x, float y, float scale, int maxWidth, int maxlines, int color, bool center) {
+  if (maxWidth <= 0 || maxlines <= 0)
+      return;
+  const auto width = static_cast<std::size_t>(maxWidth);
+  const float lineHeight = 18.0f;
+  int linecount = 0;
+  auto drawLine = [&](const std::string& line) {
+    if (!line.empty()) {
+      const std::string formatted = center
+          ? fmt::format("{:^{}s}", line, maxWidth)
+          : line;
+
+      renderer.AddText(font, x, y + linecount * lineHeight, formatted, 1, 1, 1, 1);
+    }
+    ++linecount;  // En tom linje bruger også en linjeplads.
+  };
+  std::istringstream input(text);
+  std::string sourceLine;
+  while (linecount < maxlines && std::getline(input, sourceLine)) {
+    std::istringstream words(sourceLine);
+    std::string word;
+    std::string currentLine;
+    while (words >> word) {
+      if (!currentLine.empty()) {
+        if (currentLine.size() + 1 + word.size() > width) {
+          drawLine(currentLine);
+          if (linecount >= maxlines)
+              return;
+          currentLine.clear();
+        } else {
+          currentLine += ' ';
+        }
+      }
+      currentLine += word;
+    }
+    drawLine(currentLine);
+  }
+}
+
+
+void show_setup_about() {
+  // background
+  renderer.AddTextureRect(0,setupscreenback, 500, 300, 800, 650,1,1,1,1);
+  // close button
+  if (setup_icon_over==48) {
+    renderer.AddTextureRect(48,_textureclose, 800, 840, 188, 81,1,1,1,1);
+  } else {
+    renderer.AddTextureRect(48,_textureclose, 800, 840, 188, 81,1,1,1,0.5f);  
+  }
+  const std::string aboutText = R"(
+  Version 0.53.2
+ 
+  Version history.
+
+mythtv-controller ver 0.55.1 Tema update and more access to settings in tema json config files.
+
+mythtv-controller ver 0.54.1 you can see tvguide overlaw on movies playing by pressing t - for tv guide. 
+                             All opengl calls is 500% faster now.
+
+mythtv-controller ver 0.50.0 - New plasma screen saver. Other errors is fixed to.
+
+mythtv-controller ver 0.46.1 - new scroll functions.
+
+mythtv-controller ver 0.32.6 -Now 32/64B version
+
+Howto install.
+
+The ease way is to download the deb version by dubble click on it.
+
+The source version install is like this.
+
+This packets need to be installed on Ubuntu.
+
+Se install.txt for arch linux install.
+
+Programmed by Hans-Henrik Grüner-Pedersen release under GPL hanshenrik32@gmail.com)";
+  // renderer.AddText(&myfont,540, 400,aboutText,1,1,1,1);
+  setup_drawLinesOfTextfont(&myfont,aboutText,540,400,18,80,20,1,0);
+}
+
+
+
+// **********************************************************************************************
+//
+// Wifi setup view.
+//
+// **********************************************************************************************
+
+void show_setup_wifi() {
+  // background
+  renderer.AddTextureRect(0,setupnetworkback, 300, 300, 800, 650,1,1,1,1);
+  // close button
+  if (setup_icon_over==40) {
+    renderer.AddTextureRect(40,_textureclose, 600, 840, 188, 81,1,1,1,1);
+  } else {
+    renderer.AddTextureRect(40,_textureclose, 600, 840, 188, 81,1,1,1,0.5f);  
+  }
+  if (wifinets.active_wifinetwork_name.length()>0) {
+    // renderer.AddText(&myfont,540, 400,"Default connected : ",1,1,1,1);
+    // renderer.AddText(&myfont,690, 400, wifinets.active_wifinetwork_name ,1,1,1,1);
+    std::string wifispeed_text=fmt::format("Default connected :{:<20} Speed {:5}",wifinets.active_wifinetwork_name, wifinets.networks.at(0).rate);
+    renderer.AddText(&myfont,540, 400, wifispeed_text ,1,1,1,1);
+  } else {
+    renderer.AddText(&myfont,540, 400,"Not connected to wifi.",1,1,1,1);
+  }
+  renderer.AddText(&myfont,340, 450,"SSID",1,1,1,1);
+  renderer.AddText(&myfont,640, 450,"SIGNAL",1,1,1,1);
+  renderer.AddText(&myfont,740, 450,"SECURE",1,1,1,1);
+  renderer.AddText(&myfont,840, 450,"SPEED",1,1,1,1);
+  int antal_wifi=wifinets.networks.size();
+  if (antal_wifi>20) antal_wifi=20;
+  if (antal_wifi>0) {
+    for(int i=0;i<antal_wifi;i++) {
+      std::string wifiinfo_text;
+      float rcolor,gcolor,bcolor;
+      if (i==do_show_setup_select_linie) {
+        rcolor=0.8f;
+        gcolor=0.8f;
+        bcolor=0.0f;
+      } else {
+        rcolor=0.8f;
+        gcolor=0.8f;
+        bcolor=0.8f;
+      }
+      wifiinfo_text=fmt::format("{:<32}",wifinets.networks.at(i).ssid);
+      renderer.AddText(&myfont,340, 470+(i*18),wifiinfo_text,rcolor,gcolor,bcolor,1);
+      wifiinfo_text=fmt::format("{:>3}",wifinets.networks.at(i).signal);
+      renderer.AddText(&myfont,640, 470+(i*18),wifiinfo_text,rcolor,gcolor,bcolor,1);
+      wifiinfo_text=fmt::format("{}",wifinets.networks.at(i).security);
+      renderer.AddText(&myfont,740, 470+(i*18),wifiinfo_text,rcolor,gcolor,bcolor,1);
+      wifiinfo_text=fmt::format("{}",wifinets.networks.at(i).rate);
+      renderer.AddText(&myfont,840, 470+(i*18),wifiinfo_text,rcolor,gcolor,bcolor,1);
+    }
+  }
+}
+
+
 
 // ****************************************************************************************
 //
@@ -944,117 +1212,57 @@ void show_wlan_networks(int valgtnr) {
 // ****************************************************************************************
 
 void show_setup_network() {
-  char tmptxt[1024];
+  std::string tmptxt;
   char id[80];			// wlan id
   int si;				// wlan signal
   int winsizx=100;
   int winsizy=200;
   int xpos=0;
   int ypos=0;
+  std::string txt;
   // background
   renderer.AddTextureRect(0,setupnetworkback, 300, 300, 800, 650,1,1,1,1);
   // close button
-  renderer.AddTextureRect(40,_textureclose, 600, 840, 188, 81,1,1,1,1);
+  if (setup_icon_over==40) {
+    renderer.AddTextureRect(40,_textureclose, 600, 840, 188, 81,1,1,1,1);
+  } else {
+    renderer.AddTextureRect(40,_textureclose, 600, 840, 188, 81,1,1,1,0.5f);
+  }
+  // renderer.AddTextureRect(40,_textureclose, 600, 840, 188, 81,1,1,1,1);
 
   renderer.AddText(&myfont,340, 500,"Hostname",1,1,1,1);
   renderer.AddText(&myfont,340+120, 500,confighostname,1,1,1,1);
 
-  renderer.AddText(&myfont,340, 500+(1*18),"IP adress",1,1,1,1);
-  renderer.AddText(&myfont,340+120, 500+(1*18),confighostip,1,1,1,1);
+  renderer.AddText(&myfont,340, 500+(1*18),"Name/IP",1,1,1,1);
+  int nantal=confighostip.size();
+  int i=0;
+  if (nantal>0) {
+    while((i<nantal) && (i<6)) {
+      renderer.AddText(&myfont,340+120, 500+((i+1)*18),confighostip[i].network_name.c_str(),1,1,1,1);
+      renderer.AddText(&myfont,340+120+120, 500+((i+1)*18),confighostip[i].network_ip.c_str(),1,1,1,1);
+      i++;
+    }
+  }
+  // if (wifinets.antal()==0) wifinets.active_wifinetwork_name=wifinets.getActiveWifiSSID();
+  if (wifinets.antal()>0) {
+    renderer.AddText(&myfont,340, 500+(7*18),"WLAN",1,1,1,1);
+    renderer.AddText(&myfont,340+120, 500+(7*18),wifinets.active_wifinetwork_name.c_str(),1,1,1,1);
 
-  renderer.AddText(&myfont,340, 500+(2*18),"WLAN",1,1,1,1);
-  renderer.AddText(&myfont,340+120, 500+(2*18),confighostwlanname,1,1,1,1);
+    int signal_styrke=wifinets.networks.at(0).signal;
+    txt=fmt::format("{} db.",signal_styrke);
+    renderer.AddText(&myfont,340, 500+(8*18),"Signal",1,1,1,1);
+    renderer.AddText(&myfont,340+120, 500+(8*18),txt,1,1,1,1);
 
-  renderer.AddText(&myfont,340, 500+(3*18),"Signal",1,1,1,1);
-  renderer.AddText(&myfont,340+120, 500+(3*18),confighostwlanname,1,1,1,1);
-
-  renderer.AddText(&myfont,340, 500+(4*18),"Password",1,1,1,1);
-  renderer.AddText(&myfont,340+120, 500+(4*18),confighostwlanname,1,1,1,1);
+    renderer.AddText(&myfont,340, 500+(9*18),"Password",1,1,1,1);
+    txt=wifinets.networks.at(0).ssid_password;
+    renderer.AddText(&myfont,340+120, 500+(9*18),txt,1,1,1,1);
+  } else {
+    // no wifi network avable
+    renderer.AddText(&myfont,340, 500+(7*18),"WLAN",1,1,1,1);
+    renderer.AddText(&myfont,340+120, 500+(7*18),"No Wifi connection",1,1,1,1);
+  }
 
   /*
-  glPushMatrix();
-  glTranslatef(0.0f, 0.0f, 0.0f);
-  //glBlendFunc(GL_ONE, GL_ONE);
-  glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-  glBindTexture(GL_TEXTURE_2D,setupnetworkback);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f( (orgwinsizex/4),200 , 0.0);
-  glTexCoord2f(0, 1); glVertex3f( (orgwinsizex/4),800 , 0.0);
-  glTexCoord2f(1, 1); glVertex3f( (orgwinsizex/4)+800,800 , 0.0);
-  glTexCoord2f(1, 0); glVertex3f( (orgwinsizex/4)+800,200 , 0.0);
-  glEnd();
-  glPopMatrix();
-  glPushMatrix();
-  // close buttons
-  glEnable(GL_TEXTURE_2D);
-  //glBlendFunc(GL_ONE, GL_ONE);
-  glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glTranslatef(0.0f, 0.0f, 0.0f);
-  glBindTexture(GL_TEXTURE_2D,_textureclose);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  winsizx=188;
-  winsizy=81;
-  xpos=430;
-  ypos=80;
-  glLoadName(40);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  glPopMatrix();
-  // text input background
-  glPushMatrix();
-  winsizx=200;
-  winsizy=40;
-  xpos=450;
-  ypos=500;
-  glEnable(GL_TEXTURE_2D);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glTranslatef(0.0f, 0.0f, 0.0f);
-  glDisable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE);
-  glBindTexture(GL_TEXTURE_2D,setupkeysbar1);                 // setupkeysbar1
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  glPopMatrix();
-  // text input background
-  glPushMatrix();
-  winsizx=200;
-  winsizy=40;
-  xpos=450;
-  ypos=450;
-  glEnable(GL_TEXTURE_2D);
-  glColor3f(1.0f,1.0f, 1.0f);
-  glTranslatef(0.0f, 0.0f, 0.0f);
-  glDisable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE);
-  glBindTexture(GL_TEXTURE_2D,setupkeysbar1);                 // setupkeysbar1
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  glPopMatrix();
-  glPushMatrix();
-  winsizx=200;
-  winsizy=40;
-  xpos=450;
-  ypos=400;
   // text input background
 //    glLoadIdentity();
   glEnable(GL_TEXTURE_2D);
@@ -1212,10 +1420,99 @@ void show_setup_network() {
 //
 // ****************************************************************************************
 
+std::string select_sound_output_device() {
+  char filenamepath[1024];
+  strcpy(filenamepath,"");
+  std::string filename="";
+  std::string device_list="";
+  for(int i=0;i<numbersofsoundsystems;i++) {
+    if (i==0) device_list=device_list + " ";
+    int device_id_nr=fmod_system_view.fmod_outputdevices.at(i).id;
+    std::string device_name_nr=fmod_system_view.fmod_outputdevices.at(i).outputdevice_name;
+    device_list=device_list + std::to_string(device_id_nr);
+    device_list=device_list + " ";
+    device_list=device_list + "\"";
+    device_list=device_list + device_name_nr;
+    device_list=device_list + "\" ";
+  }
+  // std::string popenstring="/usr/bin/zenity --list --title=\"Sound device output\" --radiolist --column=\"Vælg\" --column=\"Type\" --hide-column=1 --print-column=1 ";
+  std::string popenstring="/usr/bin/zenity --list --title=\"Sound device output\" --radiolist --text=\"Vælg lydudgang\"  --column=\"Vælg\" --column=\"Type\" --print-column=1 ";
+  popenstring=popenstring + device_list;
+  /*
+  eks
+  std::string popenstring="/usr/bin/zenity --list --title=\"Sound device output\" --radiolist --column=\"Vælg\" --column=\"Type\" \  
+  FALSE \"5\" \
+  TRUE \"10\" \
+  FALSE \"20\" \
+  FALSE \"30\" \
+  FALSE \"60\" \
+  FALSE \"120\" \
+  FALSE \"Never\"";
+  */
+  FILE *f = popen(popenstring.c_str(), "r");
+  fgets(filenamepath, 1024, f);
+  if (!(f)) {
+    return "";
+  }
+  fclose(f);
+  if (strlen(filenamepath)>0) {
+    filename = filenamepath;
+    filename.erase(std::remove(filename.begin(), filename.end(), '\n'), filename.end());
+  }
+  return(filename);
+}
+
+
+// *******************************************************************************
+//
+// set output sound device
+//
+// *******************************************************************************
+
+bool SetOutputDevice(FMOD::System* system, int deviceId) {
+  int activeId = -1;
+  char name[256] = {};
+  if (!system)
+    return false;
+  int count = 0;
+  if (system->getNumDrivers(&count) != FMOD_OK)
+    return false;
+  if (deviceId < 0 || deviceId >= count)
+    return false;
+  FMOD_RESULT result = system->setDriver(deviceId);
+  if (result != FMOD_OK) {
+    std::printf("Kan ikke skifte lydoutput: %s\n",FMOD_ErrorString(result));
+      return false;
+  }
+  result = system->getDriver(&activeId);
+  if (result == FMOD_OK) {
+    result = system->getDriverInfo(activeId, name, sizeof(name), nullptr, nullptr, nullptr, nullptr);
+  }
+  if (result != FMOD_OK) {
+    std::printf("Kan ikke læse aktiv FMOD-driver: %s\n", FMOD_ErrorString(result));
+    return false;
+  }
+  std::printf("FMOD: ønsket id=%d, aktivt id=%d, navn='%s'\n",deviceId, activeId, name);
+  return true;
+}
+
+
+// *********************************************************************************
+//
+// Show sound setup
+//
+// *********************************************************************************
+
+
 void show_setup_sound() {
    renderer.AddTextureRect(0,setupsoundback, 400, 300, 800, 500,1,1,1,1);
   // close
-  renderer.AddTextureRect(40,_textureclose, 600, 700, 188, 81,1,1,1,1);
+  if (setup_icon_over==40) {
+    renderer.AddTextureRect(40,_textureclose, 700, 700, 188, 81,1,1,1,1);
+  } else {
+    renderer.AddTextureRect(40,_textureclose, 700, 700, 188, 81,1,1,1,0.5f);
+  }
+  // renderer.AddTextureRect(40,_textureclose, 600, 700, 188, 81,1,1,1,1);
   renderer.AddText(&myfont,500,400+(0*18),"Output device",1,1,1,1);
   renderer.AddText(&myfont,650,400+(0*18),configmythsoundsystem,1,1,1,1);
   if (do_show_setup_select_linie==0) {
@@ -1231,6 +1528,16 @@ void show_setup_sound() {
   if (do_show_setup_select_linie==2) {
     strcpy(keybuffer,"FMOD");
   }
+  int n=0;
+  renderer.AddText(&myfont,500,400+(5*18),"Plugins",1,1,1,1);
+  
+  while((n<fmod_system_view.fmod_plugins[n].size()) && (n<12)) { 
+    if (fmod_system_view.fmod_plugins[n].length()>0) {
+      renderer.AddText(&myfont_mini,650,400+((5+n)*18),fmod_system_view.fmod_plugins[n],1,1,1,1);      
+    }
+    n++;
+  }
+  
 }
 
 
@@ -1251,7 +1558,12 @@ void show_setup_sql() {
   // background
   renderer.AddTextureRect(0,setupsqlback, 400, 300, 800, 500,1,1,1,1);
   // close
-  renderer.AddTextureRect(40,_textureclose, 700, 700, 188, 81,1,1,1,1);
+  if (setup_icon_over==40) {
+    renderer.AddTextureRect(40,_textureclose, 700, 700, 188, 81,1,1,1,1);
+  } else {
+    renderer.AddTextureRect(40,_textureclose, 700, 700, 188, 81,1,1,1,0.5f);
+  }
+  // renderer.AddTextureRect(40,_textureclose, 700, 700, 188, 81,1,1,1,1);
   if (strcmp(configbackend,"mythtv")==0) {
     if (configmythtvver==1264) mythver=0.24f;
     if (configmythtvver) {
@@ -1266,55 +1578,42 @@ void show_setup_sql() {
     } else sprintf(text,"NO XBMC version found");
     renderer.AddText(&myfont, 500, 650+(1*18),text,1,1,1,1);
   }
-  
   if (strcmp(configbackend,"mythtv")==0) renderer.AddText(&myfont, 500, 400+(2*18),"backend",1,1,1,1);
   else renderer.AddText(&myfont, 500, 400+(2*18),"buildin",1,1,1,1);
   renderer.AddText(&myfont, 600.0f+120.0f, 400+(2*18),configbackend,1,1,1,1);
-
   if (do_show_setup_select_linie==0) {
     float strlength=renderer.GetTextWidth(&myfont, configbackend);
     showcoursornow(600+120.0f+strlength, 400+(1*18),0);
   }
-  
   if (strcmp(configbackend,"mythtv")==0) renderer.AddText(&myfont, 500, 400+(3*18),"Host",1,1,1,1);
   else renderer.AddText(&myfont, 500, 400+(3*18),"Host",1,1,1,1);
   renderer.AddText(&myfont, 600.0f+120.0f, 400+(3*18),configmysqlhost,1,1,1,1);
-
   if (do_show_setup_select_linie==1) {
     float strlength=renderer.GetTextWidth(&myfont, configmysqlhost);
     showcoursornow(600+120.0f+strlength, 400+(2*18),0);
   }
-  
   if (strcmp(configbackend,"mythtv")==0) renderer.AddText(&myfont, 500, 400+(4*18),"User",1,1,1,1);
   else renderer.AddText(&myfont, 500.0f, 400+(4*18),"User",1,1,1,1);
   renderer.AddText(&myfont, 600.0f+120.0f, 400+(4*18),configmysqluser,1,1,1,1);
-
   if (do_show_setup_select_linie==2) {
     float strlength=renderer.GetTextWidth(&myfont, configmysqluser);
     showcoursornow(600+120.0f+strlength, 400+(3*18),0);
   }
-
   if (strcmp(configbackend,"mythtv")==0) renderer.AddText(&myfont, 500, 400+(5*18),"Password",1,1,1,1);
   else renderer.AddText(&myfont, 500.0f+120.0f, 400+(5*18),"Password",1,1,1,1);
   renderer.AddText(&myfont, 600.0f+120.0f, 400+(5*18),configmysqlpass,1,1,1,1);
-  
   if (do_show_setup_select_linie==3) {
     float strlength=renderer.GetTextWidth(&myfont, configmysqlpass);
     showcoursornow(600+120.0f+strlength, 400+(4*18),0);
   }
-  
   renderer.AddText(&myfont, 500.0f, 400+(6*18),"Music path",1,1,1,1);
   renderer.AddText(&myfont, 600.0f+120.0f, 400+(6*18),configmusicpath,1,1,1,1);
-
   if (do_show_setup_select_linie==4) {
     float strlength=renderer.GetTextWidth(&myfont, configmusicpath);
     showcoursornow(600+120.0f+strlength, 400+(5*18),0);
   }
-
-  
   renderer.AddText(&myfont, 500.0f, 400+(7*18),"Movie path",1,1,1,1);
   renderer.AddText(&myfont, 600.0f+120.0f, 400+(7*18),configmoviepath,1,1,1,1);  
-  
   if (do_show_setup_select_linie==5) {
     float strlength=renderer.GetTextWidth(&myfont, configmoviepath);
     showcoursornow(600+120.0f+strlength, 400+(6*18),0);
@@ -1392,6 +1691,39 @@ void select_exe_functions_keys_name() {
 
 
 
+// ****************************************************************************************
+//
+// select file for functions keys setup
+//
+// ****************************************************************************************
+
+std::string select_exe_file() {
+  char filenamepath[65535];
+  strcpy(filenamepath,"");
+  std::string filenamepath1;
+  std::string filename="";
+  // std::string tmp;
+  // std::string dest_file="";
+  // std::string realpath="";
+  // std::ofstream torrentfile;
+  FILE* f = popen("find -L /snap/bin /usr/bin /usr/sbin -type f -executable -printf '%f\\n%p\\n' 2>/dev/null | /usr/bin/zenity --list --column=\"Program\" --column=\"Sti\" --hide-column=2 --print-column=2 --modal  --title=\"Select program file.\" --width=900 --height=600 2>/dev/null","r");
+  if (!f) {
+    return "";
+  }
+  if (!fgets(filenamepath, sizeof(filenamepath), f)) {
+    pclose(f);
+    return ""; // Annulleret eller intet valgt
+  }
+  pclose(f);
+  // Fjern afsluttende linjeskift
+  filenamepath[strcspn(filenamepath, "\r\n")] = '\0';if (strlen(filenamepath)>0) {
+    filename = filenamepath;
+    filename.erase(std::remove(filename.begin(), filename.end(), '\n'), filename.cend());
+  }
+  return(filename);
+}
+
+
 
 // ****************************************************************************************
 //
@@ -1408,546 +1740,103 @@ void show_setup_keys() {
   SampleFont.Load("/usr/share/fonts/truetype/ubuntu/UbuntuMono[wght].ttf",18);
   renderer.AddTextureRect(0,setupkeysback, 400, 300, 800, 630,1,1,1,1);
   // close
-  renderer.AddTextureRect(40,_textureclose, 670, 800, 188, 81,1,1,1,1);
+  if (setup_icon_over==40) {
+    renderer.AddTextureRect(40,_textureclose, 670, 800, 188, 81,1,1,1,1);
+  } else {
+    renderer.AddTextureRect(40,_textureclose, 670, 800, 188, 81,1,1,1,0.5f);
+  }
+  // renderer.AddTextureRect(40,_textureclose, 670, 800, 188, 81,1,1,1,1);
   renderer.AddText(&myfont,520, 450,"Command to execute.                                                   ScrNr",1,1,1,1);
   for(int i=0;i<12;i++) {
     tmptxt=fmt::format("{:>7}  - {:<70} ",fkeysname[i], configkeyslayout[i].cmdname);
-    renderer.AddTextureRect(0,setupkeysbar1, 474+60, 468+((i)*22), 23*18, 20 ,1,1,1,1);
     renderer.AddText(&myfont,478, 465+((i+1)*22),tmptxt,1,1,1,1);
     tmptxt=fmt::format("{:<4}",configkeyslayout[i].scrnr);
     renderer.AddText(&myfont,508+(26*18), 465+((i+1)*22),tmptxt,1,1,1,1);
   }
+  std::string keybuffer2;
+  if (do_show_setup_select_linie==0) keybuffer2=configkeyslayout[do_show_setup_select_linie % 2].cmdname;
+  else keybuffer2=configkeyslayout[do_show_setup_select_linie % 2].scrnr;
   switch (do_show_setup_select_linie) {
-    case 0: showcoursornow(578,465+(0*22),strlen(keybuffer));
+    case 0: keybuffer2=configkeyslayout[0].cmdname;
+            showcoursornow(518,470+(0*22),keybuffer2.length());
             break;
-    case 1: showcoursornow(578,465+(1*22),strlen(keybuffer));
+    case 1: keybuffer2=configkeyslayout[0].scrnr;
+            showcoursornow(578+402,465+(0*22),keybuffer2.length());
             break;
-    case 2: showcoursornow(578,465+(2*22),strlen(keybuffer));
+    case 2: keybuffer2=configkeyslayout[1].cmdname;
+            showcoursornow(518,470+(1*22),keybuffer2.length());
             break;
-    case 3: showcoursornow(578,465+(3*22),strlen(keybuffer));
+    case 3: keybuffer2=configkeyslayout[1].scrnr;
+            showcoursornow(578+402,465+(1*22),keybuffer2.length());
             break;
-    case 4: showcoursornow(578,465+(4*22),strlen(keybuffer));
+    case 4: keybuffer2=configkeyslayout[2].cmdname;
+            showcoursornow(518,470+(2*22),keybuffer2.length());
             break;
-    case 5: showcoursornow(578,465+(5*22),strlen(keybuffer));
+    case 5: keybuffer2=configkeyslayout[2].scrnr;
+            showcoursornow(578+402,465+(2*22),keybuffer2.length());
             break;
-    case 6: showcoursornow(578,465+(6*22),strlen(keybuffer));
+    case 6: keybuffer2=configkeyslayout[3].cmdname;
+            showcoursornow(518,470+(3*22),keybuffer2.length());
             break;
-    case 7: showcoursornow(578,465+(7*22),strlen(keybuffer));
+    case 7: keybuffer2=configkeyslayout[3].scrnr;
+            showcoursornow(578+402,465+(3*22),keybuffer2.length());
             break;
-    case 8: showcoursornow(578,465+(8*22),strlen(keybuffer));
+    case 8: keybuffer2=configkeyslayout[4].cmdname;
+            showcoursornow(518,470+(4*22),keybuffer2.length());
             break;
-    case 9: showcoursornow(578,465+(9*22),strlen(keybuffer));
+    case 9: keybuffer2=configkeyslayout[4].scrnr;
+            showcoursornow(578+402,465+(4*22),keybuffer2.length());
             break;
-    case 10: showcoursornow(578,465+(10*22),strlen(keybuffer));
+    case 10:keybuffer2=configkeyslayout[5].cmdname;
+            showcoursornow(518,470+(5*22),keybuffer2.length());
             break;
-    case 11: showcoursornow(578,465+(11*22),strlen(keybuffer));
+    case 11:keybuffer2=configkeyslayout[5].scrnr;
+            showcoursornow(578+402,465+(5*22),keybuffer2.length());
             break;
-    case 12: showcoursornow(578,465+(12*22),strlen(keybuffer));
+    case 12:keybuffer2=configkeyslayout[6].cmdname;
+            showcoursornow(518,470+(6*22),keybuffer2.length());
             break;
-  }
-  
-  /*  
-  // start af input felter
-  // text input background F3
-  glPushMatrix();
-  winsizx=500;
-  winsizy=30;
-  xpos=300;
-  ypos=500;
-  glEnable(GL_TEXTURE_2D);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glDisable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE);
-  glBindTexture(GL_TEXTURE_2D,setupkeysbar1);			// setupkeysbar1
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  winsizx=500;
-  winsizy=30;
-  xpos=300;
-  ypos=450;
-  // text input background F4
-  glEnable(GL_TEXTURE_2D);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glDisable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE);
-  glBindTexture(GL_TEXTURE_2D,setupkeysbar1);			// setupkeysbar1
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  // text input background F5
-  winsizx=500;
-  winsizy=30;
-  xpos=300;
-  ypos=400;
-  glEnable(GL_TEXTURE_2D);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glDisable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE);
-  glBindTexture(GL_TEXTURE_2D,setupkeysbar1);			// setupkeysbar1
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  // text input background F6
-  winsizx=500;
-  winsizy=30;
-  xpos=300;
-  ypos=350;
-  glEnable(GL_TEXTURE_2D);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glDisable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE);
-  glBindTexture(GL_TEXTURE_2D,setupkeysbar1);			// setupkeysbar1
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  // text input background F7
-  winsizx=500;
-  winsizy=30;
-  xpos=300;
-  ypos=300;
-  glEnable(GL_TEXTURE_2D);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glDisable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE);
-  glBindTexture(GL_TEXTURE_2D,setupkeysbar1);			// setupkeysbar1
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  winsizx=500;
-  winsizy=30;
-  xpos=300;
-  ypos=250;
-  // text input background F8
-  glEnable(GL_TEXTURE_2D);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glDisable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE);
-  glBindTexture(GL_TEXTURE_2D,setupkeysbar1);			// setupkeysbar1
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  // text input background F9
-  winsizx=500;
-  winsizy=30;
-  xpos=300;
-  ypos=200;
-  glEnable(GL_TEXTURE_2D);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glDisable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE);
-  glBindTexture(GL_TEXTURE_2D,setupkeysbar1);			// setupkeysbar1
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  // text input background F10
-  winsizx=500;
-  winsizy=30;
-  xpos=300;
-  ypos=150;
-  glEnable(GL_TEXTURE_2D);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glDisable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE);
-  glBindTexture(GL_TEXTURE_2D,setupkeysbar1);			// setupkeysbar1
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  // text input background F11
-  winsizx=500;
-  winsizy=30;
-  xpos=300;
-  ypos=100;
-  glEnable(GL_TEXTURE_2D);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glDisable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE);
-  glBindTexture(GL_TEXTURE_2D,setupkeysbar1);			// setupkeysbar1
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  // text input background F12
-  winsizx=500;
-  winsizy=30;
-  xpos=300;
-  ypos=150;
-  glEnable(GL_TEXTURE_2D);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glDisable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE);
-  glBindTexture(GL_TEXTURE_2D,setupkeysbar1);			// setupkeysbar1
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  glPopMatrix();
-  /*
-  glPushMatrix();
-  xpos=810;
-  ypos=100;
-  winsizx=50;
-  winsizy=30;
-  
-  for(int i=0;i<9;i++) {
-    glEnable(GL_TEXTURE_2D);
-    glColor3f(1.0f, 1.0f, 1.0f);
-    glDisable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE);
-    glBindTexture(GL_TEXTURE_2D,setupkeysbar2);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glBegin(GL_QUADS);
-    glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+(i*50)+((orgwinsizey/2)-(800/2)) , 0.0);
-    glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+(i*50)+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-    glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+(i*50)+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-    glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+(i*50)+((orgwinsizey/2)-(800/2)) , 0.0);
-    glEnd();
-  }
-  glPopMatrix();
-  
-  
-  
-  // line 0
-  glDisable(GL_TEXTURE_2D);
-  glPushMatrix();
-  glTranslatef(680 , 650 , 0.0f);
-  glRasterPos2f(0.0f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
+    case 13:keybuffer2=configkeyslayout[6].scrnr;
+            showcoursornow(578+402,465+(6*22),keybuffer2.length());
+            break;
+    case 14:keybuffer2=configkeyslayout[7].cmdname;
+            showcoursornow(518,470+(7*22),keybuffer2.length());
+            break;
+    case 15:keybuffer2=configkeyslayout[7].scrnr;
+            showcoursornow(578+402,465+(7*22),keybuffer2.length());
+            break;
+    case 16:keybuffer2=configkeyslayout[8].cmdname;
+            showcoursornow(518,470+(8*22),keybuffer2.length());
+            break;
+    case 17:keybuffer2=configkeyslayout[8].scrnr;
+            showcoursornow(578+402,465+(8*22),keybuffer2.length());
+            break;
+    case 18:keybuffer2=configkeyslayout[9].cmdname;
+            showcoursornow(518,470+(9*22),keybuffer2.length());
+            break;
+    case 19:keybuffer2=configkeyslayout[9].scrnr;
+            showcoursornow(578+402,465+(9*22),keybuffer2.length());
+            break;
+    case 20:keybuffer2=configkeyslayout[10].cmdname;
+            showcoursornow(518,470+(10*22),keybuffer2.length());
+            break;
+    case 21:keybuffer2=configkeyslayout[10].scrnr;
+            showcoursornow(578+402,465+(10*22),keybuffer2.length());
+            break;
+    case 22:keybuffer2=configkeyslayout[11].cmdname;
+            showcoursornow(518,470+(11*22),keybuffer2.length());
+            break;
+    case 23:keybuffer2=configkeyslayout[11].scrnr;
+            showcoursornow(578+402,465+(11*22),keybuffer2.length());
+            break;
+    case 24:keybuffer2=configkeyslayout[12].cmdname;
+            showcoursornow(518,470+(12*22),keybuffer2.length());
+            break;
+    case 25:keybuffer2=configkeyslayout[12].scrnr;
+            showcoursornow(578+402,465+(12*22),keybuffer2.length());
+            break;
 
-  std::string tmpstr=configkeyslayout[0].cmdname;
-
-  onlyfname=fs::path(tmpstr).filename();          // return filename with extension.
-  if ((onlyfname.length() > 0) && (!(fs::path(tmpstr).empty()))) onlyfname = "/.../" + onlyfname;
-  strcpy(keybuffer, onlyfname.c_str());
-  if (do_show_setup_select_linie==0) {
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  } else {
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
   }
-  glPopMatrix();
-  if (do_show_setup_select_linie==0) showcoursornow(311,500,strlen(keybuffer));
-  // line 0
-  glPushMatrix();
-  glTranslatef(1180 , 650 , 0.0f);
-  glRasterPos2f(0.0f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  if (do_show_setup_select_linie==1) {
-    sprintf(keybuffer,"%d",configkeyslayout[0].scrnr);
-    myglprint4((char *) keybuffer);   // keybuffer
-  } else {
-    sprintf(text,"%d",configkeyslayout[0].scrnr);
-    myglprint4((char *) text);
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==1) showcoursornow(812,500,strlen(keybuffer));
-
-
-  // line 1
-  glPushMatrix();
-  glTranslatef(680 , 600 , 0.0f);
-  glRasterPos2f(0.0f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-
-  tmpstr=configkeyslayout[1].cmdname;
-
-  onlyfname=fs::path(tmpstr).filename();          // return filename with extension.
-  if ((onlyfname.length() > 0) && (!(fs::path(tmpstr).empty()))) onlyfname = "/.../" + onlyfname;
-  strcpy(keybuffer, onlyfname.c_str());
-  if (do_show_setup_select_linie==2) {
-    if (strlen(configkeyslayout[1].cmdname) > 0) myglprint4((char *) onlyfname.c_str());
-  } else {
-    if (strlen(configkeyslayout[1].cmdname) > 0) myglprint4((char *) onlyfname.c_str());
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==2) showcoursornow(311,450,strlen(keybuffer));
-  // line 1
-  glPushMatrix();
-  glTranslatef(1180 , 600 , 0.0f);
-  glRasterPos2f(0.0f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  if (do_show_setup_select_linie==3) {
-    sprintf(keybuffer,"%d",configkeyslayout[1].scrnr);
-    myglprint4((char *) keybuffer);   // keybuffer
-  } else {
-    sprintf(text,"%d",configkeyslayout[1].scrnr);
-    myglprint4((char *) text);
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==3) showcoursornow(812,450,strlen(keybuffer));
-  // line 2
-  glPushMatrix();
-  glTranslatef(680 , 550 , 0.0f);
-  glRasterPos2f(0.8f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-
-  tmpstr=configkeyslayout[2].cmdname;
-  onlyfname=fs::path(tmpstr).filename();          // return filename with extension.
-  if ((onlyfname.length() > 0) && (!(fs::path(tmpstr).empty()))) onlyfname = "/.../" + onlyfname;
-  strcpy(keybuffer, onlyfname.c_str());
-  if (do_show_setup_select_linie==4) {
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  } else {
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==4) showcoursornow(311,400,strlen(keybuffer));
-  // line 2
-  glPushMatrix();
-  glTranslatef(1180 , 550 , 0.0f);
-  glRasterPos2f(0.0f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  if (do_show_setup_select_linie==5) {
-    sprintf(keybuffer,"%d",configkeyslayout[2].scrnr);
-    myglprint4((char *) keybuffer);   // keybuffer
-  } else {
-    sprintf(text,"%d",configkeyslayout[2].scrnr);
-    myglprint4((char *) text);
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==5) showcoursornow(812,400,strlen(keybuffer));
-  // line 3
-  glPushMatrix();
-  glTranslatef(680 , 500 , 0.0f);
-  glRasterPos2f(0.8f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  tmpstr=configkeyslayout[3].cmdname;
-  onlyfname=fs::path(tmpstr).filename();          // return filename with extension.
-  if (fs::path(tmpstr).has_parent_path()) onlyfname = "/.../" + onlyfname;
-  strcpy(keybuffer, onlyfname.c_str());
-  keybufferindex=onlyfname.length();
-  if (do_show_setup_select_linie==6) {
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  } else {
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==6) showcoursornow(311,350,strlen(keybuffer));
-  // line 3
-  glPushMatrix();
-  glTranslatef(1180 , 500 , 0.0f);
-  glRasterPos2f(0.0f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  if (do_show_setup_select_linie==7) {
-    sprintf(keybuffer,"%d",configkeyslayout[3].scrnr);
-    myglprint4((char *) keybuffer);   // keybuffer
-  } else {
-    sprintf(text,"%d",configkeyslayout[3].scrnr);
-    myglprint4((char *) text);
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==7) showcoursornow(812,350,strlen(keybuffer));
-  // line 4
-  glPushMatrix();
-  glTranslatef(680 , 450 , 0.0f);
-  glRasterPos2f(0.8f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  tmpstr=configkeyslayout[4].cmdname;
-  onlyfname=fs::path(tmpstr).filename();          // return filename with extension.
-  onlypname=fs::path(tmpstr).parent_path();      // return path without filename.
-  if ((onlyfname.length() > 0) && (!onlypname.empty())) onlyfname = "/.../" + onlyfname;
-  strcpy(keybuffer, onlyfname.c_str());
-  if (do_show_setup_select_linie==8) {
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  } else {
-    glColor3f(1.0f,1.0f,1.0f);
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==8) showcoursornow(311,300,strlen(keybuffer));
-  // line 4
-  glPushMatrix();
-  glTranslatef(1180 , 450 , 0.0f);
-  glRasterPos2f(0.0f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  if (do_show_setup_select_linie==9) {
-    sprintf(keybuffer,"%d",configkeyslayout[4].scrnr);
-    myglprint4((char *) keybuffer);   // keybuffer
-  } else {
-    sprintf(text,"%d",configkeyslayout[4].scrnr);
-    myglprint4((char *) text);
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==9) showcoursornow(812,300,strlen(keybuffer));
-  // line 5
-  glPushMatrix();
-  glTranslatef(680 , 400 , 0.0f);
-  glRasterPos2f(0.8f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  tmpstr=configkeyslayout[5].cmdname;
-  onlyfname=fs::path(tmpstr).filename();          // return filename with extension.
-  onlypname=fs::path(tmpstr).parent_path();      // return path without filename.
-  if ((onlyfname.length() > 0) && (!onlypname.empty())) onlyfname = "/.../" + onlyfname;  strcpy(keybuffer, onlyfname.c_str());
-  if (do_show_setup_select_linie==10) {
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  } else {
-    glColor3f(1.0f,1.0f,1.0f);
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==10) showcoursornow(311,250,strlen(keybuffer));
-  // line 5
-  glPushMatrix();
-  glTranslatef(1180 , 400 , 0.0f);
-  glRasterPos2f(0.0f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  if (do_show_setup_select_linie==11) {
-    sprintf(keybuffer,"%d",configkeyslayout[5].scrnr);
-    myglprint4((char *) keybuffer);   // keybuffer
-  } else {
-    sprintf(text,"%d",configkeyslayout[5].scrnr);
-    myglprint4((char *) text);
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==11) showcoursornow(812,250,strlen(keybuffer));
-  // line 6
-  glPushMatrix();
-  glTranslatef(680 , 350 , 0.0f);
-  glRasterPos2f(0.8f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  tmpstr=configkeyslayout[6].cmdname;
-  onlyfname=fs::path(tmpstr).filename();          // return filename with extension.
-  onlypname=fs::path(tmpstr).parent_path();      // return path without filename.
-  if ((onlyfname.length() > 0) && (!onlypname.empty())) onlyfname = "/.../" + onlyfname;  strcpy(keybuffer, onlyfname.c_str());
-  strcpy(keybuffer, onlyfname.c_str());
-  if (do_show_setup_select_linie==12) {
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  } else {
-    glColor3f(1.0f,1.0f,1.0f);
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==12) showcoursornow(311,200,strlen(keybuffer));
-  // line 6
-  glPushMatrix();
-  glTranslatef(1180 , 350 , 0.0f);
-  glRasterPos2f(0.0f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  if (do_show_setup_select_linie==13) {
-    sprintf(keybuffer,"%d",configkeyslayout[6].scrnr);
-    myglprint4((char *) keybuffer);   // keybuffer
-  } else {
-    sprintf(text,"%d",configkeyslayout[6].scrnr);
-    myglprint4((char *) text);
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==13) showcoursornow(812,200,strlen(keybuffer));
-  // line 7
-  glPushMatrix();
-  glTranslatef(680 , 300 , 0.0f);
-  glRasterPos2f(0.8f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  tmpstr=configkeyslayout[7].cmdname;
-  onlyfname=fs::path(tmpstr).filename();          // return filename with extension.
-  onlypname=fs::path(tmpstr).parent_path();      // return path without filename.
-  if ((onlyfname.length() > 0) && (!onlypname.empty())) onlyfname = "/.../" + onlyfname;  strcpy(keybuffer, onlyfname.c_str());
-  strcpy(keybuffer, onlyfname.c_str());
-  if (do_show_setup_select_linie==14) {
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  } else {
-    glColor3f(1.0f,1.0f,1.0f);
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==14) showcoursornow(311,150,strlen(keybuffer));
-  // line 7
-  glPushMatrix();
-  glTranslatef(1180 , 300 , 0.0f);
-  glRasterPos2f(0.0f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  if (do_show_setup_select_linie==15) {
-    sprintf(keybuffer,"%d",configkeyslayout[7].scrnr);
-    myglprint4((char *) keybuffer);   // keybuffer
-  } else {
-    sprintf(text,"%d",configkeyslayout[7].scrnr);
-    myglprint4((char *) text);
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==15) showcoursornow(812,150,strlen(keybuffer));
-  // line 8
-  glPushMatrix();
-  glTranslatef(680 , 250 , 0.0f);
-  glRasterPos2f(0.8f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  tmpstr=configkeyslayout[8].cmdname;
-  onlyfname=fs::path(tmpstr).filename();          // return filename with extension.
-  onlypname=fs::path(tmpstr).parent_path();      // return path without filename.
-  if ((onlyfname.length() > 0) && (!onlypname.empty())) onlyfname = "/.../" + onlyfname;  strcpy(keybuffer, onlyfname.c_str());
-  strcpy(keybuffer, onlyfname.c_str());
-  if (do_show_setup_select_linie==16) {
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  } else {
-    glColor3f(1.0f,1.0f,1.0f);
-    if (onlyfname.length() > 0) myglprint4((char *) onlyfname.c_str());
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==16) showcoursornow(311,100,strlen(keybuffer));
-  // line 9
-  glPushMatrix();
-  glTranslatef(1180 , 250 , 0.0f);
-  glRasterPos2f(0.0f, 0.0f);
-  glColor3f(1.0f,1.0f,1.0f);
-  if (do_show_setup_select_linie==17) {
-    sprintf(keybuffer,"%d",configkeyslayout[8].scrnr);
-    myglprint4((char *) keybuffer);   // keybuffer
-  } else {
-    sprintf(text,"%d",configkeyslayout[8].scrnr);
-    myglprint4((char *) text);
-  }
-  glPopMatrix();
-  if (do_show_setup_select_linie==17) {
-    sprintf(text,"%d",configkeyslayout[8].scrnr);
-    showcoursornow(812,100,strlen(text));
-  }
-  */
 }
 
 // ****************************************************************************************
@@ -1972,6 +1861,7 @@ void showrss_list() {
 // setup rss
 //
 // ****************************************************************************************
+
 void show_setup_rss(unsigned int startofset) {
   int winsizx=1300;
   int winsizy=975;
@@ -1984,7 +1874,12 @@ void show_setup_rss(unsigned int startofset) {
   float r_color,g_color,b_color;
   renderer.AddTextureRect(0,setuprssback, 300, 100, 1300, 850,1,1,1,1);
   // close
-  renderer.AddTextureRect(40,_textureclose, 670, 800, 188, 81,1,1,1,1);
+  if (setup_icon_over==40) {
+    renderer.AddTextureRect(40,_textureclose, 670, 800, 188, 81,1,1,1,1);
+  } else {
+    renderer.AddTextureRect(40,_textureclose, 670, 800, 188, 81,1,1,1,0.5f);
+  }
+  // renderer.AddTextureRect(40,_textureclose, 670, 800, 188, 81,1,1,1,1);
   for (int n=0;n<19;n++) {
     if (n+startofset==rssstreamoversigt.setup_select_linie/2+startofset) {
       r_color=1.0;
@@ -2090,238 +1985,6 @@ void show_setup_rss(unsigned int startofset) {
     case 35:showcoursornow(850+ll2,330+(17*18),0);
             break;
   }
-
-  /*  
-  // background
-  glPushMatrix();
-  glTranslatef(0.0f, 0.0f, 0.0f);
-  //glBlendFunc(GL_ONE, GL_ONE);
-  glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-  glBindTexture(GL_TEXTURE_2D,setuprssback);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  // background
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f( 200,100 , 0.0);
-  glTexCoord2f(0, 1); glVertex3f( 200,975 , 0.0);
-  glTexCoord2f(1, 1); glVertex3f( 200+1300,975 , 0.0);
-  glTexCoord2f(1, 0); glVertex3f( 200+1300,100 , 0.0);
-  glEnd();
-  glPopMatrix();
-  // close buttons
-  glPushMatrix();
-  glEnable(GL_TEXTURE_2D);
-  //glBlendFunc(GL_ONE, GL_ONE);
-  glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glTranslatef(0.0f, 0.0f, 0.0f);
-  glBindTexture(GL_TEXTURE_2D,_textureclose);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  winsizx=188;
-  winsizy=81;
-  xpos=400;
-  ypos=-10;
-  glLoadName(40);
-  glBegin(GL_QUADS);
-  glTexCoord2f(0, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glTexCoord2f(0, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2)),ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 1); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2))+winsizy , 0.0);
-  glTexCoord2f(1, 0); glVertex3f(xpos+((orgwinsizex/2)-(1200/2))+winsizx,ypos+((orgwinsizey/2)-(800/2)) , 0.0);
-  glEnd();
-  glPopMatrix();
-  glPushMatrix();
-  // overskrift
-  glDisable(GL_TEXTURE_2D);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glTranslatef(260, 680, 0.0f);
-  glRasterPos2f(0.0f, 0.0f);
-  myglprint4((char *) " NR RSS Feed Name.");
-  glPopMatrix();
-  glPushMatrix();
-  glDisable(GL_TEXTURE_2D);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  glTranslatef(684, 680, 0.0f);
-  glRasterPos2f(0.0f, 0.0f);
-  myglprint4((char *) "Podcast URL");
-  glPopMatrix();
-
-  // printf("do_show_setup_select_linie=%d startofset=%d streamantal=%d select name %s \n",(rssstreamoversigt.setup_select_linie/2)+startofset,startofset,rssstreamoversigt.streamantal(),rssstreamoversigt.get_stream_name_std(rssstreamoversigt.setup_select_linie/2+startofset).c_str());
-
-  for (int n=0;n<19;n++) {
-    glPushMatrix();
-    if (n+startofset==rssstreamoversigt.setup_select_linie/2+startofset) glColor3f(1.0f,1.0f,0.0f); else glColor3f(.7f,0.7f,0.7f);
-    glTranslatef(260 , 660-(n*20) , 0.0f);
-    glRasterPos2f(0.0f, 0.0f);
-    showtxt=fmt::format("{:3} ",n+startofset);
-    myglprint4((char *) showtxt.c_str());
-    glPopMatrix();
-
-    glPushMatrix();
-    glTranslatef(300 , 660-(n*20) , 0.0f);
-    glRasterPos2f(0.0f, 0.0f);   
-    if ((startofset+n)<=rssstreamoversigt.streamantal()) {
-      showtxt=rssstreamoversigt.get_stream_name_std(startofset+n);
-    } else {
-      showtxt=" BLANK";
-    }
-    myglprint4((char *) showtxt.c_str());
-    if ((startofset+n)<=rssstreamoversigt.streamantal()) {
-      showtxt=rssstreamoversigt.get_stream_url_std(startofset+n);
-    } else {
-      showtxt="BLANK";
-    }
-    glRasterPos2f(392.0f, 0.0f);
-    myglprint4((char *) showtxt.c_str());
-    glPopMatrix();
-  }
-  switch(rssstreamoversigt.setup_select_linie) {
-      case 0: glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(0*20),strlen(rssstreamoversigt.get_stream_name_std(0+startofset).c_str()));
-              else showcoursornow(-70,510-(0*20),0);
-              break;
-      case 1: glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(0*20),strlen(rssstreamoversigt.get_stream_url_std(0+startofset).c_str()));
-              else showcoursornow(320,510-(0*20),0);
-              break;
-      case 2: glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+1)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(1*20),strlen(rssstreamoversigt.get_stream_name_std(1+startofset).c_str()));
-              else showcoursornow(-70,510-(1*20),0);
-              break;
-      case 3: glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+1)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(1*20),strlen(rssstreamoversigt.get_stream_url_std(1+startofset).c_str()));
-              else showcoursornow(320,510-(1*20),0);
-              break;
-      case 4: glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+2)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(2*20),strlen(rssstreamoversigt.get_stream_name_std(2+startofset).c_str()));
-              else showcoursornow(-70,510-(2*20),0);
-              break;
-      case 5: glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+2)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(2*20),strlen(rssstreamoversigt.get_stream_url_std(2+startofset).c_str()));
-              else showcoursornow(320,510-(2*20),0);
-              break;
-      case 6: glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+3)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(3*20),strlen(rssstreamoversigt.get_stream_name_std(3+startofset).c_str()));
-              else showcoursornow(-70,510-(3*20),0);
-              break;
-      case 7: glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+3)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(3*20),strlen(rssstreamoversigt.get_stream_url_std(3+startofset).c_str()));
-              else showcoursornow(320,510-(3*20),0);
-              break;
-      case 8: glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+4)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(4*20),strlen(rssstreamoversigt.get_stream_name_std(4+startofset).c_str()));
-              else showcoursornow(-70,510-(4*20),0);
-              break;
-      case 9: glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+4)<rssstreamoversigt.streamantal()) showcoursornow(320,510-(4*20),strlen(rssstreamoversigt.get_stream_url_std(4+startofset).c_str()));
-              else showcoursornow(320,510-(4*20),0);
-              break;
-      case 10:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+5)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(5*20),strlen(rssstreamoversigt.get_stream_name_std(5+startofset).c_str()));
-              else showcoursornow(-70,510-(5*20),0);
-              break;
-      case 11:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+5)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(5*20),strlen(rssstreamoversigt.get_stream_url_std(5+startofset).c_str()));
-              else showcoursornow(320,510-(5*20),0);
-              break;
-      case 12:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+6)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(6*20),strlen(rssstreamoversigt.get_stream_name_std(6+startofset).c_str()));
-              else showcoursornow(-70,510-(6*20),0);
-              break;
-      case 13:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+6)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(6*20),strlen(rssstreamoversigt.get_stream_url_std(6+startofset).c_str()));
-              else showcoursornow(320,510-(6*20),0);
-              break;
-      case 14:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+7)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(7*20),strlen(rssstreamoversigt.get_stream_name_std(7+startofset).c_str()));
-              else showcoursornow(-70,510-(7*20),0);
-              break;
-      case 15:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+7)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(7*20),strlen(rssstreamoversigt.get_stream_url_std(7+startofset).c_str()));
-              else showcoursornow(320,510-(7*20),0);
-              break;
-      case 16:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+8)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(8*20),strlen(rssstreamoversigt.get_stream_name_std(8+startofset).c_str()));
-              else showcoursornow(-70,510-(8*20),0);
-              break;
-      case 17:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+8)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(8*20),strlen(rssstreamoversigt.get_stream_url_std(8+startofset).c_str()));
-              else showcoursornow(320,510-(8*20),0);
-              break;
-      case 18: glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+9)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(9*20),strlen(rssstreamoversigt.get_stream_name_std(9+startofset).c_str()));
-              else showcoursornow(-70,510-(9*20),0);
-              break;
-      case 19: glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+9)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(9*20),strlen(rssstreamoversigt.get_stream_url_std(9+startofset).c_str()));
-              else showcoursornow(320,510-(9*20),0);
-              break;
-      case 20: glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+10)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(10*20),strlen(rssstreamoversigt.get_stream_name_std(10+startofset).c_str()));
-              else showcoursornow(-70,510-(10*20),0);
-              break;
-      case 21: glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+10)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(10*20),strlen(rssstreamoversigt.get_stream_url_std(10+startofset).c_str()));
-              else showcoursornow(320,510-(10*20),0);
-              break;
-      case 22:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+11)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(11*20),strlen(rssstreamoversigt.get_stream_name_std(11+startofset).c_str()));
-              else showcoursornow(-70,510-(11*20),0);
-              break;
-      case 23:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+11)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(11*20),strlen(rssstreamoversigt.get_stream_url_std(11+startofset).c_str()));
-              else showcoursornow(320,510-(11*20),0);
-              break;
-      case 24:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+12)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(12*20),strlen(rssstreamoversigt.get_stream_name_std(12+startofset).c_str()));
-              else showcoursornow(-70,510-(12*20),0);
-              break;
-      case 25:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+12)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(12*20),strlen(rssstreamoversigt.get_stream_url_std(12+startofset).c_str()));
-              else showcoursornow(320,510-(12*20),0);
-              break;
-      case 26:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+13)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(13*20),strlen(rssstreamoversigt.get_stream_name_std(13+startofset).c_str()));
-              else showcoursornow(-70,510-(13*20),0);
-              break;
-      case 27:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+13)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(13*20),strlen(rssstreamoversigt.get_stream_url_std(13+startofset).c_str()));
-              else showcoursornow(320,510-(13*20),0);
-              break;
-      case 28:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+14)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(14*20),strlen(rssstreamoversigt.get_stream_name_std(14+startofset).c_str()));
-              else showcoursornow(-70,510-(14*20),0);
-              break;
-      case 29:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+14)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(14*20),strlen(rssstreamoversigt.get_stream_url_std(14+startofset).c_str()));
-              else showcoursornow(320,510-(14*20),0);
-              break;
-      case 30:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+14)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(15*20),strlen(rssstreamoversigt.get_stream_name_std(15+startofset).c_str()));
-              else showcoursornow(-70,510-(15*20),0);
-              break;
-      case 31:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+15)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(15*20),strlen(rssstreamoversigt.get_stream_url_std(15+startofset).c_str()));
-              else showcoursornow(320,510-(15*20),0);
-              break;
-      case 32:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+16)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(16*20),strlen(rssstreamoversigt.get_stream_name_std(16+startofset).c_str()));
-              else showcoursornow(-70,510-(16*20),0);
-              break;
-      case 33:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+16)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(16*20),strlen(rssstreamoversigt.get_stream_url_std(16+startofset).c_str()));
-              else showcoursornow(320,510-(16*20),0);
-              break;
-      case 34:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+17)<=rssstreamoversigt.streamantal()) showcoursornow(-70,510-(17*20),strlen(rssstreamoversigt.get_stream_name_std(17+startofset).c_str()));
-              else showcoursornow(-70,510-(17*20),0);
-              break;
-      case 35:glColor3f(1.0f,1.0f,1.0f);
-              if ((startofset+17)<=rssstreamoversigt.streamantal()) showcoursornow(320,510-(17*20),strlen(rssstreamoversigt.get_stream_url_std(17+startofset).c_str()));
-              else showcoursornow(320,510-(17*20),0);
-              break;
-  }
-  */
 }
 
 
@@ -3081,7 +2744,10 @@ void show_setup_tv_graber(int startofset) {
   }
   renderer.AddTextureRect(0,setuptvgraberback, winxpos, winypos, winxsize, winysize,1,1,1,1);
   // close button
-  renderer.AddTextureRect(40,_textureclose, ((winxsize-188)/2)+(188/2), winysize+100, 188, 81,1,1,1,1);
+
+  if (setup_icon_over==40) {
+    renderer.AddTextureRect(40,_textureclose, ((winxsize-188)/2)+(188/2), winysize+100, 188, 81,1,1,1,1);
+  } else renderer.AddTextureRect(40,_textureclose, ((winxsize-188)/2)+(188/2), winysize+100, 188, 81,1.0f,1.0f,1.0f,0.5f);
   xmlupdatelasttime=localtime(&configtvguidelastupdate);
   //
   // Sprog struktur. (date format)
@@ -3154,8 +2820,10 @@ void show_setup_torrent() {
   renderer.AddTextureRect(0,setuptorrent_background, 400, 300, 750, 650,1,1,1,1);
   renderer.AddText(&myfont2,650, 350 ,"Torrent settings",1,1,1,1);
   // close button
-  renderer.AddTextureRect(40,_textureclose, 670, 800, 188, 81,1,1,1,1);
-
+  if (setup_icon_over==40) 
+    renderer.AddTextureRect(40,_textureclose, 670, 800, 188, 81,1,1,1,1);
+  else
+    renderer.AddTextureRect(40,_textureclose, 670, 800, 188, 81,1,1,1,0.8f);
   renderer.AddText(&myfont,450 , 400,"Trash torrent file.....................: ",1,1,1,1);
   if (torrent_downloader.automove_to_movie_path) {
     renderer.AddText(&myfont,450+230 , 400,"N ",1,1,1,1);
@@ -3200,67 +2868,93 @@ void show_setup_interface() {
   winsizy=200;
   xpos=300+200;
   ypos=200+500;
-  renderer.AddTextureRect(30,_texturesoundsetup, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  if (setup_icon_over==1) renderer.AddTextureRect(30,_texturesoundsetup, xpos, ypos, winsizx, winsizy,1,1,1,1.0f);
+  else renderer.AddTextureRect(30,_texturesoundsetup, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
   //***********************************************************************************************
   // buttons
   xpos=300+400;
   ypos=200+500;
-  renderer.AddTextureRect(31,_texturesourcesetup, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  if (setup_icon_over==2) renderer.AddTextureRect(31,_texturesourcesetup, xpos, ypos, winsizx, winsizy,1,1,1,1.0f);
+  else renderer.AddTextureRect(31,_texturesourcesetup, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
   //***********************************************************************************************
   // buttons
   xpos=300+600;
   ypos=200+500;
-  renderer.AddTextureRect(32,_textureimagesetup, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  if (setup_icon_over==3) renderer.AddTextureRect(32,_textureimagesetup, xpos, ypos, winsizx, winsizy,1,1,1,1.0f);
+  else renderer.AddTextureRect(32,_textureimagesetup, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
   //***********************************************************************************************
   // buttons
   xpos=300+800;
   ypos=200+500;
-  renderer.AddTextureRect(33,_texturetemasetup, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  if (setup_icon_over==4) renderer.AddTextureRect(33,_texturetemasetup, xpos, ypos, winsizx, winsizy,1,1,1,1.0f);
+  else renderer.AddTextureRect(33,_texturetemasetup, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
   //***********************************************************************************************
   // button for torrent
   xpos=300+200;
   ypos=200+300;
-  renderer.AddTextureRect(34,_texturemythtvsql, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  if (setup_icon_over==5) renderer.AddTextureRect(34,_texturemythtvsql, xpos, ypos, winsizx, winsizy,1,1,1,1.0f);
+  else renderer.AddTextureRect(34,_texturemythtvsql, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
   //***********************************************************************************************
   // buttons
   xpos=300+400;
   ypos=200+300;
-  renderer.AddTextureRect(35,_texturesetupfont, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  if (setup_icon_over==6) renderer.AddTextureRect(35,_texturesetupfont, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  else renderer.AddTextureRect(35,_texturesetupfont, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
   // *************************************************************************************************
   xpos=300+600;
   ypos=200+300;
-  renderer.AddTextureRect(36,_texturekeyssetup, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  if (setup_icon_over==7) renderer.AddTextureRect(36,_texturekeyssetup, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  else renderer.AddTextureRect(36,_texturekeyssetup, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
   // setup video player button
   xpos=300+800;
   ypos=200+300;
-  renderer.AddTextureRect(38,_texturevideoplayersetup, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  if (setup_icon_over==8) renderer.AddTextureRect(38,_texturevideoplayersetup, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  else renderer.AddTextureRect(38,_texturevideoplayersetup, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
   // setup tv graber to use
   xpos=300+200; // 400
   ypos=200+100;
-  renderer.AddTextureRect(39,_texturetvgrabersetup, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  if (setup_icon_over==9) renderer.AddTextureRect(39,_texturetvgrabersetup, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  else renderer.AddTextureRect(39,_texturetvgrabersetup, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
   // setup rss
   xpos=300+400; // 600 
   ypos=200+100;
-  renderer.AddTextureRect(42,_texturekeysrss, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  if (setup_icon_over==10) renderer.AddTextureRect(42,_texturekeysrss, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  else renderer.AddTextureRect(42,_texturekeysrss, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
   // setup spotify
   xpos=300+600; // 800
   ypos=200+100;
-  renderer.AddTextureRect(43,_texturespotify, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  if (setup_icon_over==11) renderer.AddTextureRect(43,_texturespotify, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  else renderer.AddTextureRect(43,_texturespotify, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
   // setup tidal
   xpos=300+800; // 1000
   ypos=200+100;
-  renderer.AddTextureRect(44,_texturetidal, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  if (setup_icon_over==12) renderer.AddTextureRect(44,_texturetidal, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  else renderer.AddTextureRect(44,_texturetidal, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
   // setup backend
   xpos=300+0; // 1000
   ypos=200+100;
-  renderer.AddTextureRect(45,setupbackend, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  if (setup_icon_over==13) renderer.AddTextureRect(45,setupbackend, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  else renderer.AddTextureRect(45,setupbackend, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
+  // setup wifi
+  xpos=300+0; // 1000
+  ypos=200+300;
+  if (setup_icon_over==46) renderer.AddTextureRect(46,_texturesetupwifi, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  else renderer.AddTextureRect(46,_texturesetupwifi, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
+
+  // about
+  xpos=300+0; // 1000
+  ypos=200+500;
+  if (setup_icon_over==47) renderer.AddTextureRect(47,_texturesetupabout, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  else renderer.AddTextureRect(47,_texturesetupabout, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
+
 
   // close button
   xpos=200+400;
   ypos=900+10;
   winsizx = 355;
   winsizy = 81;
-  renderer.AddTextureRect(37,_texturesetupclose, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  if (setup_icon_over==14) renderer.AddTextureRect(37,_texturesetupclose, xpos, ypos, winsizx, winsizy,1,1,1,1);
+  else renderer.AddTextureRect(37,_texturesetupclose, xpos, ypos, winsizx, winsizy,1,1,1,0.5f);
 }
 
 

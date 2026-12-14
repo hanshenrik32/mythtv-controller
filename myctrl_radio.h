@@ -8,7 +8,7 @@
 #include <chrono>
 #include "json-parser/json.h"
 
-#include "/opt/mythtv-controller/fmodstudioapi20311linux/api/core/inc/fmod_common.h"
+#include "/opt/mythtv-controller/fmodstudioapi20400linux/api/core/inc/fmod_common.h"
 
 //#include <irrKlang.h>
 
@@ -59,11 +59,12 @@ class radiostation_class {
     int radiooptionsselect;						                                    // bruges til valgt af radio type som skal vises
     void set_texture(int nr,GLuint idtexture);
     int opdatere_radiostation_gfx(int nr,char *gfxpath);		                    // update gfx
+    bool hent_radio_types=false;
     bool startup_loaded;			                                         	    // load radio statios list
     bool check_radio_online_bool();                                                 // check and set radio station online flag (DO NOT WORK)
-    bool hentradioart=false;
     void drawcover(int x, int y, int w, int h, GLuint textureId,int id);
   public:
+    int radio_icon_over=0;                      // used for mouse over
     char *get_station_name(int nr) { return (stack[nr].station_name); }
     int playingstationnr=-1;		                                                // nr in stack of playing radio station
     bool search_radio_online_done;
@@ -75,7 +76,7 @@ class radiostation_class {
     unsigned long check_radio_online(unsigned int startrecnr);	                    // check and set radio station online flag (DO NOT WORK)
     void nextradiooptselect();		                                    			// select next type in radio type oversigt
     void lastradiooptselect();                                      				//
-    void show_radio_options();			                                     		//
+    std::string show_radio_options();			                                     		//
     int getradiooptionsselect()  { return(radiosortopt[radiooptionsselect].radiosortoptart); }
     int set_radio_populars(int stationid);
     //
@@ -146,7 +147,7 @@ class radiostation_class {
     void onScroll(float delta) { scrollVel += delta * accel; }
     void draw_radio_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon, int stream_key_selected);  // draw single stream item
     void draw_radio_search_item(int x, int y,int ii,GLuint normal_icon,GLuint empty_icon, int radio_key_selected);
-    bool show_radio_oversigt(GLuint normal_icon,GLuint normal_icon_mask,GLuint back_icon,GLuint dirplaylist_icon,int _mangley);
+    // bool show_radio_oversigt(GLuint normal_icon,GLuint normal_icon_mask,GLuint back_icon,GLuint dirplaylist_icon,int _mangley);
     bool show_radio_search_oversigt(GLuint normal_icon,GLuint normal_icon_mask,GLuint back_icon,GLuint dirplaylist_icon,int _mangley);
 
 
@@ -164,7 +165,7 @@ class radiostation_class {
     std::chrono::steady_clock::time_point radioIntroStart;
 
     void draw_radio_item1(float x, float y, int ii,GLuint normal_icon,GLuint empty_icon,int stream_key_selected,float introProgress = 1.0f);
-    void show_radio_oversigt1(GLuint normal_icon,GLuint normal_icon_mask,GLuint back_icon,GLuint dirplaylist_icon,int _mangley);
+    void show_radio_oversigt(GLuint normal_icon,GLuint normal_icon_mask,GLuint back_icon,GLuint dirplaylist_icon,int _mangley);
 };
 
 #endif
